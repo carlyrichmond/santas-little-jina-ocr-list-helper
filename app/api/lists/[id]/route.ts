@@ -15,7 +15,12 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const { id } = await ctx.params;
   const parsed = PatchListBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
-  if (!(await getList(id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const list = await getList(id);
+  if (!list) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  // Edits during OCR would be overwritten when the run finishes.
+  if (list.status !== 'done') {
+    return NextResponse.json({ error: 'The list is still being read' }, { status: 409 });
+  }
 
   await updateList(id, { ocr_markdown: parsed.data.ocr_markdown });
   return NextResponse.json({ ok: true });

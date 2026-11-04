@@ -47,9 +47,11 @@ export default function NewListForm() {
         body: JSON.stringify({
           childName,
           image: { base64: image.base64, contentType: image.contentType },
+          source: mode ?? "upload",
         }),
       });
-      const body = await res.json();
+      // A proxy or crash can return a non-JSON error page.
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? "Could not save the list");
       router.push(body.listUrl);
     } catch (e) {

@@ -1,3 +1,4 @@
+import { createInterface } from 'node:readline/promises';
 import { errors } from '@elastic/elasticsearch';
 import {
   EMBED_INFERENCE_ID,
@@ -147,7 +148,23 @@ const toysMappings = {
   },
 };
 
+async function confirmRecreate(): Promise<boolean> {
+  if (!recreate || process.argv.includes('--yes')) return true;
+  if (!process.stdin.isTTY) {
+    console.log('--recreate deletes existing indices and all stored lists. Re-run with --yes to confirm.');
+    return false;
+  }
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Type "recreate" to continue: `);
+  rl.close();
+  return answer.trim().toLowerCase() === 'recreate';
+}
+
 async function main() {
+  if (!(await confirmRecreate())) {
+    record('recreate', 'skipped', 'not confirmed');
+    return;
+  }
   try {
     const info = await client.info();
     const version = info.version.number;

@@ -24,16 +24,23 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
     setText('');
     const source = new EventSource(`/api/lists/${id}/ocr`);
 
-    source.addEventListener('delta', (e) => setText((t) => t + JSON.parse((e as MessageEvent).data).text));
+    const parse = (e: Event): { text?: string; error?: string } | null => {
+      try {
+        return JSON.parse((e as MessageEvent).data);
+      } catch {
+        return null;
+      }
+    };
+
+    source.addEventListener('delta', (e) => setText((t) => t + (parse(e)?.text ?? '')));
     source.addEventListener('done', (e) => {
-      setText(JSON.parse((e as MessageEvent).data).text);
+      setText(parse(e)?.text ?? '');
       setStatus('done');
       source.close();
     });
     // Server-sent `error` events carry JSON; connection errors don't.
     source.addEventListener('error', (e) => {
-      const data = (e as MessageEvent).data;
-      setError(data ? JSON.parse(data).error : 'Lost connection while reading the list');
+      setError(parse(e)?.error ?? 'Lost connection while reading the list');
       setStatus('failed');
       source.close();
     });
@@ -42,15 +49,17 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
   }, [id, attempt, initialStatus]);
 
   async function save() {
-    const res = await fetch(`/api/lists/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ocr_markdown: draft }),
-    });
-    if (res.ok) {
+    setError(null);
+    try {
+      const res = await fetch(`/api/lists/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ocr_markdown: draft }),
+      });
+      if (!res.ok) throw new Error('save failed');
       setText(draft);
       setEditing(false);
-    } else {
+    } catch {
       setError('Could not save your edits');
     }
   }
@@ -61,8 +70,9 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
       {editing ? (
         <>
           <textarea rows={12} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          {error && <p className="error" role="alert">{error}</p>}
           <div className="row">
-            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" onClick={() => { setError(null); setEditing(false); }}>Cancel</button>
             <button type="button" className="primary" onClick={save}>Save</button>
           </div>
         </>
