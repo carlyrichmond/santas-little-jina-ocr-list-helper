@@ -22,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="banner-inner">
             <Link href="/" className="banner-title">
               🎄
+              {/* eslint-disable-next-line @next/next/no-img-element -- small static logo */}
               <img className="jina-logo" src="/jina-logo.webp" alt="Jina" />
               Bells
             </Link>

@@ -9,8 +9,9 @@ interface Props {
 }
 
 export default function StreamingTranscript({ id, initialText, initialStatus }: Props) {
-  const [text, setText] = useState(initialText);
-  const [status, setStatus] = useState(initialStatus);
+  // Anything not already done is (re)read on mount, so start in the reading state.
+  const [text, setText] = useState(initialStatus === 'done' ? initialText : '');
+  const [status, setStatus] = useState<Props['initialStatus']>(initialStatus === 'done' ? 'done' : 'processing');
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -19,9 +20,6 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
   useEffect(() => {
     if (initialStatus === 'done' && attempt === 0) return;
 
-    setStatus('processing');
-    setError(null);
-    setText('');
     const source = new EventSource(`/api/lists/${id}/ocr`);
 
     const parse = (e: Event): { text?: string; error?: string } | null => {
@@ -47,6 +45,13 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
 
     return () => source.close();
   }, [id, attempt, initialStatus]);
+
+  function retry() {
+    setStatus('processing');
+    setError(null);
+    setText('');
+    setAttempt((a) => a + 1);
+  }
 
   async function save() {
     setError(null);
@@ -87,7 +92,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
               <button type="button" onClick={() => { setDraft(text); setEditing(true); }}>Edit text</button>
             )}
             {status === 'failed' && (
-              <button type="button" className="primary" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
+              <button type="button" className="primary" onClick={retry}>Retry</button>
             )}
           </div>
         </>

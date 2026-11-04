@@ -9,13 +9,13 @@ interface Props {
 /** Live rear-camera preview. Falls back to the native camera/file input when getUserMedia isn't available. */
 export default function CameraCapture({ onCapture }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [fallback, setFallback] = useState(false);
+  // Only mounted after the user picks "Take photo", so reading `navigator` during init is safe (no SSR mismatch).
+  const [fallback, setFallback] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && !navigator.mediaDevices?.getUserMedia,
+  );
 
   useEffect(() => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setFallback(true);
-      return;
-    }
+    if (fallback) return;
 
     let stream: MediaStream | undefined;
     let cancelled = false;
@@ -32,7 +32,7 @@ export default function CameraCapture({ onCapture }: Props) {
       cancelled = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [fallback]);
 
   function capture() {
     const video = videoRef.current;

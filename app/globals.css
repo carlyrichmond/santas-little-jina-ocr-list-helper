@@ -58,7 +58,8 @@ body::before {
   content: '';
   display: block;
   height: 6px;
-  background: repeating-linear-gradient(90deg, var(--red) 0 40px, var(--green) 40px 80px);
+  /* `round` rescales the ~80px tile so a whole number fit, so the stripe never ends mid-segment */
+  background: linear-gradient(90deg, var(--red) 50%, var(--green) 50%) 0 0 / 80px 100% round;
 }
 
 :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
