@@ -1,0 +1,87 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+interface Props {
+  id: string;
+  initialText: string;
+  initialStatus: 'pending' | 'processing' | 'done' | 'failed';
+}
+
+export default function StreamingTranscript({ id, initialText, initialStatus }: Props) {
+  const [text, setText] = useState(initialText);
+  const [status, setStatus] = useState(initialStatus);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+
+  useEffect(() => {
+    if (initialStatus === 'done' && attempt === 0) return;
+
+    setStatus('processing');
+    setError(null);
+    setText('');
+    const source = new EventSource(`/api/lists/${id}/ocr`);
+
+    source.addEventListener('delta', (e) => setText((t) => t + JSON.parse((e as MessageEvent).data).text));
+    source.addEventListener('done', (e) => {
+      setText(JSON.parse((e as MessageEvent).data).text);
+      setStatus('done');
+      source.close();
+    });
+    // Server-sent `error` events carry JSON; connection errors don't.
+    source.addEventListener('error', (e) => {
+      const data = (e as MessageEvent).data;
+      setError(data ? JSON.parse(data).error : 'Lost connection while reading the list');
+      setStatus('failed');
+      source.close();
+    });
+
+    return () => source.close();
+  }, [id, attempt, initialStatus]);
+
+  async function save() {
+    const res = await fetch(`/api/lists/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ocr_markdown: draft }),
+    });
+    if (res.ok) {
+      setText(draft);
+      setEditing(false);
+    } else {
+      setError('Could not save your edits');
+    }
+  }
+
+  return (
+    <section className="stack">
+      <h2>Transcript</h2>
+      {editing ? (
+        <>
+          <textarea rows={12} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <div className="row">
+            <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" className="primary" onClick={save}>Save</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={`card transcript${status === 'processing' ? ' cursor' : ''}`} aria-live="polite">
+            {text || (status === 'processing' ? 'Reading the list…' : '')}
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="row">
+            {status === 'done' && (
+              <button type="button" onClick={() => { setDraft(text); setEditing(true); }}>Edit text</button>
+            )}
+            {status === 'failed' && (
+              <button type="button" className="primary" onClick={() => setAttempt((a) => a + 1)}>Retry</button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

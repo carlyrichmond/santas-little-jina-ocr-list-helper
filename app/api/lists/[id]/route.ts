@@ -1,0 +1,22 @@
+import { NextResponse } from 'next/server';
+import { getList, updateList } from '@/lib/lists';
+import { PatchListBody } from '@/lib/validation';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const list = await getList(id);
+  return list ? NextResponse.json(list) : NextResponse.json({ error: 'Not found' }, { status: 404 });
+}
+
+export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const parsed = PatchListBody.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  if (!(await getList(id))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+  await updateList(id, { ocr_markdown: parsed.data.ocr_markdown });
+  return NextResponse.json({ ok: true });
+}

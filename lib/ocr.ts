@@ -1,0 +1,70 @@
+import { getClient, OCR_INFERENCE_ID } from './es';
+
+export interface OcrInput {
+  base64: string;
+  contentType: string;
+}
+
+/**
+ * UNCONFIRMED: document_extraction is a tech preview and its body shape isn't in the
+ * public spec yet. Verify against the cluster (build step 2) and adjust only this function.
+ */
+export function buildOcrBody(input: OcrInput) {
+  return { input: { type: 'image', base64: input.base64 } };
+}
+
+/** Pulls text out of one SSE `data:` payload. Shape is unconfirmed, so be tolerant. */
+export function extractDelta(payload: string): string {
+  if (!payload || payload === '[DONE]') return '';
+  try {
+    const json = JSON.parse(payload);
+    return (
+      json.delta?.content ??
+      json.choices?.[0]?.delta?.content ??
+      json.content ??
+      json.text ??
+      ''
+    );
+  } catch {
+    return payload;
+  }
+}
+
+/** Splits a streamed SSE body into complete `data:` payloads, carrying partial lines over. */
+export function createSseParser() {
+  let buffer = '';
+  return (chunk: string): string[] => {
+    buffer += chunk;
+    const events = buffer.split(/\r?\n\r?\n/);
+    buffer = events.pop() ?? '';
+    return events
+      .map((event) =>
+        event
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trim())
+          .join('\n'),
+      )
+      .filter(Boolean);
+  };
+}
+
+export async function* streamOcr(input: OcrInput): AsyncGenerator<string> {
+  const stream = await getClient().transport.request(
+    {
+      method: 'POST',
+      path: `/_inference/document_extraction/${encodeURIComponent(OCR_INFERENCE_ID)}/_stream`,
+      body: buildOcrBody(input),
+    },
+    { asStream: true },
+  );
+
+  const parse = createSseParser();
+  const decoder = new TextDecoder();
+  for await (const chunk of stream as AsyncIterable<Uint8Array>) {
+    for (const payload of parse(decoder.decode(chunk, { stream: true }))) {
+      const text = extractDelta(payload);
+      if (text) yield text;
+    }
+  }
+}

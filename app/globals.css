@@ -1,0 +1,188 @@
+/*
+ * Colours are Elastic UI (EUI) tokens: https://eui.elastic.co/docs/getting-started/theming/tokens/colors/
+ * Red = colors.danger, green = colors.success, giving the Christmas pairing.
+ */
+:root {
+  --red: #C61E25;           /* colors.danger / backgroundFilledDanger */
+  --red-text: #A71627;      /* colors.textDanger */
+  --green: #008A5E;         /* colors.success / backgroundFilledSuccess */
+  --green-text: #09724D;    /* colors.textSuccess */
+
+  --bg: #F6F9FC;           /* backgroundBaseSubdued */
+  --surface: #FFFFFF;      /* backgroundBasePlain */
+  --text: #384861;         /* textParagraph */
+  --heading: #111C2C;      /* textHeading */
+  --muted: #516381;        /* textSubdued */
+  --border: #CAD3E2;       /* borderBasePlain */
+
+  --accent: var(--red);
+  --accent-text: #FFFFFF;  /* textGhost */
+  --ok: var(--green-text);
+  --error: var(--red-text);
+
+  /* Fixed colours: deliberately not overridden in dark mode */
+  --banner-bg: #FFFFFF;                    /* backgroundBasePlain */
+  --banner-border: #CAD3E2;                /* borderBasePlain */
+  --banner-text: #C61E25;                  /* colors.danger (light-mode red, readable on white) */
+  --banner-shadow: rgba(17, 28, 44, 0.08); /* textHeading at low opacity */
+  --camera-bg: #000000;
+  --camera-frame: rgba(255, 255, 255, 0.8);
+}
+
+/* EUI doesn't publish dark-mode values: these reuse its severity colours and ink/heading tones. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --red: #EE4C48;         /* colors.severity.danger */
+    --red-text: #EE4C48;
+    --green: #24C292;       /* colors.severity.success */
+    --green-text: #24C292;
+
+    --bg: #111C2C;          /* textHeading, used as the page background */
+    --surface: #1B2740;     /* derived: slightly lighter than --bg */
+    --text: #E3E8F2;        /* borderBaseSubdued */
+    --heading: #FFFFFF;     /* textGhost */
+    --muted: #CAD3E2;       /* borderBasePlain */
+    --border: #384861;      /* textParagraph */
+
+    --accent-text: #07101F; /* textInk, for contrast on the lighter red */
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* Candy-cane stripe across the top */
+body::before {
+  content: '';
+  display: block;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, var(--red) 0 40px, var(--green) 40px 80px);
+}
+
+:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+}
+
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+
+h1 { font-size: 1.5rem; margin: 8px 0 16px; color: var(--heading); }
+
+/* White banner holding the site title; stays white in dark mode, so its text uses the fixed light-mode red. */
+.banner {
+  background: var(--banner-bg);
+  border-bottom: 1px solid var(--banner-border);
+  box-shadow: 0 2px 6px var(--banner-shadow);
+  
+  height: 5rem;
+  display: flex;
+}
+
+.banner-inner { margin-left: 1rem; }
+
+.banner-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--banner-text);
+  text-decoration: none;
+}
+
+h2 { font-size: 1.1rem; color: var(--heading); }
+
+.jina-logo {
+  width: 5rem;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--green);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+label { display: block; font-weight: 600; margin-bottom: 4px; color: var(--heading); }
+
+input[type='text'], textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--green-text);
+  background: var(--surface);
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+button:hover:not(:disabled), .button:hover { background: var(--bg); }
+button.primary { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(0.92); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row > * { flex: 1 1 auto; }
+
+.muted { color: var(--muted); font-size: 0.9rem; }
+.error { color: var(--error); font-weight: 600; }
+
+.preview, .list-image {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.camera { position: relative; }
+.camera video { width: 100%; border-radius: 8px; background: var(--camera-bg); }
+.camera .frame {
+  position: absolute;
+  inset: 8% 6%;
+  border: 3px dashed var(--camera-frame);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.transcript {
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 6em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95rem;
+}
+
+.cursor::after { content: '▌'; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent li { border-bottom: 1px solid var(--border); }
+.recent a { display: flex; justify-content: space-between; padding: 12px 0; color: inherit; text-decoration: none; }
+.status { font-weight: 600; }
+.status-done { color: var(--ok); }
+.status-failed { color: var(--error); }
