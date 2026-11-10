@@ -11,15 +11,7 @@ Santa (or an elf) uploads takes a photo of a child's handwritten list, uploads a
 
 ## Architecture
 
-The application architecture is depicted in the below diagram:
-
-TODO
-![Architecture]()
-
-It comprises of the following components:
-
-1. A simple Next.js PWA
-2. A set of scripts to setup and clean up the Elasticsearch inference endpoints and indices
+The application architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md), which has the C4 system context and container diagrams, the OCR request flow and an evaluation of the design.
 
 ## Prerequisites
 
