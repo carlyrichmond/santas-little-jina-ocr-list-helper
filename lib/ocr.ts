@@ -6,8 +6,9 @@ export interface OcrInput {
 }
 
 /**
- * UNCONFIRMED: document_extraction is a tech preview and its body shape isn't in the
- * public spec yet. Verify against the cluster (build step 2) and adjust only this function.
+ * Builds the request body for an OCR inference call. 
+ * The input is an image in base64 format. 
+ * The output is a JSON object with the appropriate structure for the Elasticsearch inference API.
  */
 export function buildOcrBody(input: OcrInput) {
   return { input: { type: 'image', base64: input.base64 } };
