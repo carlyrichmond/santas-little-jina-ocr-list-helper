@@ -149,6 +149,10 @@ const toysMappings = {
   },
 };
 
+/**
+ * Confirms from user whether to recreate existing indices.
+ * @returns A promise resolving to a boolean indicating whether to proceed.
+ */
 async function confirmRecreate(): Promise<boolean> {
   if (!recreate || process.argv.includes('--yes')) return true;
   if (!process.stdin.isTTY) {
