@@ -4,6 +4,7 @@ import { getClient, LISTS_INDEX } from './es';
 
 export type ListStatus = 'pending' | 'processing' | 'done' | 'failed';
 
+// Utility interface to represent a child's Christmas list document
 export interface ListDoc {
   child_name: string;
   source: 'camera' | 'upload';
@@ -38,6 +39,12 @@ export async function createList(input: NewList): Promise<string> {
   return id;
 }
 
+/**
+ * Fetches a list document by ID, optionally excluding the image data
+ * @param id: document ID
+ * @param excludeImage: indicator to exclude the image data from the returned document 
+ * @returns 
+ */
 async function fetchList<T extends ListDoc>(id: string, excludeImage: boolean): Promise<T | null> {
   try {
     const res = await getClient().get<T>({
@@ -52,9 +59,15 @@ async function fetchList<T extends ListDoc>(id: string, excludeImage: boolean): 
   }
 }
 
+/**
+ * Get a child's Christmas list by ID, excluding the image data
+ * @param id: document ID
+ * @returns 
+ */
 export const getList = (id: string) => fetchList<ListDoc>(id, true);
 
-/** Includes the (large) image payload; only use where the image is actually needed. */
+/** Get a child's Christmas list by ID, including the image data 
+ * Includes the (large) image payload; only use where the image is actually needed. */
 export const getListWithImage = (id: string) => fetchList<ListWithImage>(id, false);
 
 export async function updateList(id: string, doc: Partial<ListDoc>) {
@@ -72,8 +85,9 @@ export type Claim =
   | { kind: 'claimed'; list: ListWithImage; seqNo: number; primaryTerm: number };
 
 /**
- * Atomically moves a list to `processing`. The optimistic-concurrency check means that when two
- * requests race (two tabs, a reload mid-stream, React StrictMode) exactly one wins.
+ * Atomically moves a list to `processing`. 
+ * The optimistic-concurrency check means that when two requests race 
+ * (two tabs, a reload mid-stream, React StrictMode) exactly one wins.
  */
 export async function claimList(id: string): Promise<Claim> {
   const client = getClient();
@@ -107,7 +121,8 @@ export async function claimList(id: string): Promise<Claim> {
   }
 }
 
-/** Puts a claimed list back to `pending`, unless something else has touched it since the claim. */
+/** Puts a claimed list (by document ID) back to `pending`, 
+ * unless something else has touched it since the claim. */
 export async function releaseList(id: string, claim: { seqNo: number; primaryTerm: number }) {
   try {
     await getClient().update({
@@ -122,6 +137,7 @@ export async function releaseList(id: string, claim: { seqNo: number; primaryTer
   }
 }
 
+/** Returns the most recent lists, excluding the image data. */
 export async function recentLists(n = 10): Promise<(ListDoc & { id: string })[]> {
   const res = await getClient().search<ListDoc>({
     index: LISTS_INDEX,
