@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fitWithin } from './image';
 
-describe('fitWithin', () => {
+describe('Image fits within max edge (in pixels)', () => {
   it('scales the long edge down to the max', () => {
     expect(fitWithin(4000, 3000)).toEqual({ width: 2048, height: 1536 });
     expect(fitWithin(3000, 4000)).toEqual({ width: 1536, height: 2048 });
