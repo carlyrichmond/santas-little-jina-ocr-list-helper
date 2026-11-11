@@ -7,9 +7,10 @@ import {
   OCR_INFERENCE_ID,
   TOYS_INDEX,
 } from '../lib/es';
+import { isConfirmed } from '../lib/confirm';
+import { isBlocked, isOldVersion, type SetupResult, type Status } from '../lib/setup';
 
-type Status = 'ok' | 'created' | 'skipped' | 'failed';
-const results: { name: string; status: Status; note?: string }[] = [];
+const results: SetupResult[] = [];
 const icons: Record<Status, string> = { ok: '✓', created: '✓', skipped: '⚠', failed: '✗' };
 
 function record(name: string, status: Status, note?: string) {
@@ -157,7 +158,7 @@ async function confirmRecreate(): Promise<boolean> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(`--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `);
   rl.close();
-  return ['y', 'yes'].includes(answer.trim().toLowerCase());
+  return isConfirmed(answer);
 }
 
 async function main() {
@@ -168,8 +169,7 @@ async function main() {
   try {
     const info = await client.info();
     const version = info.version.number;
-    const [major, minor] = version.split('.').map(Number);
-    const old = info.version.build_flavor !== 'serverless' && (major < 9 || (major === 9 && minor < 6));
+    const old = isOldVersion(version, info.version.build_flavor);
     record(`connected to ${info.name}`, old ? 'skipped' : 'ok', `Elasticsearch ${version}${old ? ' (9.6+ recommended for document_extraction)' : ''}`);
   } catch (e) {
     record('connection', 'failed', message(e));
@@ -193,7 +193,4 @@ console.log('\nSummary');
 console.table(results.map(({ name, status, note }) => ({ name, status, note: note ?? '' })));
 
 const required = [`inference document_extraction/${OCR_INFERENCE_ID}`, `index ${LISTS_INDEX}`];
-const blocked = results.some(
-  (r) => r.status === 'failed' && (required.includes(r.name) || r.name === 'connection'),
-);
-process.exit(blocked ? 1 : 0);
+process.exit(isBlocked(results, required) ? 1 : 0);

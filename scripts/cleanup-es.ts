@@ -7,6 +7,8 @@ import {
   OCR_INFERENCE_ID,
   TOYS_INDEX,
 } from '../lib/es';
+import { splitEndpoints } from '../lib/cleanup';
+import { isConfirmed } from '../lib/confirm';
 
 const client = getClient();
 const args = new Set(process.argv.slice(2));
@@ -17,15 +19,10 @@ const assumeYes = args.has('--yes');
 const indices = [LISTS_INDEX, TOYS_INDEX];
 // Delete order matters: the toys index references the embedding endpoint, so indices go first.
 // Preconfigured endpoints (leading ".") are managed by Elastic and can't be deleted.
-const endpoints = [
+const { deletable: endpoints, skipped } = splitEndpoints([
   { taskType: 'document_extraction', id: OCR_INFERENCE_ID },
   { taskType: 'text_embedding', id: EMBED_INFERENCE_ID },
-].filter((e) => !e.id.startsWith('.'));
-
-const skipped = [
-  { taskType: 'document_extraction', id: OCR_INFERENCE_ID },
-  { taskType: 'text_embedding', id: EMBED_INFERENCE_ID },
-].filter((e) => e.id.startsWith('.'));
+]);
 
 function isNotFound(e: unknown) {
   return e instanceof errors.ResponseError && e.statusCode === 404;
@@ -48,7 +45,7 @@ async function confirm(): Promise<boolean> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question('\nWould you like to proceed? (Y/N): ');
   rl.close();
-  return ['y', 'yes'].includes(answer.trim().toLowerCase());
+  return isConfirmed(answer);
 }
 
 let failed = false;

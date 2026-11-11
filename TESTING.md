@@ -67,7 +67,7 @@ Thresholds in `vitest.config.ts` fail the coverage run if they are not met:
 
 Components have no threshold on purpose: the value is in the interaction tests, and a percentage would push us to test markup. Treat coverage as a way to find untested branches, not as a goal.
 
-Current results at the time of writing: `lib` 100% lines and 96% branches, `app/api` above 98% lines, `components` about 68% lines (the shortfall is `CameraCapture` and `CopyLink`, see below).
+Current results at the time of writing: `lib` 100% lines and 96% branches, `app/api` 100% lines, `components` 100% lines. Thresholds in `vitest.config.ts` fail the run if any area drops below its target.
 
 ## Conventions
 
@@ -81,9 +81,8 @@ Current results at the time of writing: `lib` 100% lines and 96% branches, `app/
 
 | Gap | Why | If it matters |
 |---|---|---|
-| `scripts/setup-es.ts`, `scripts/cleanup-es.ts` | They run on import and call `process.exit`, so they can't be unit-tested without refactoring. Only `setup-es` idempotency is covered, in the integration test. | Extract the pure logic (version check, which endpoints to delete, confirmation) into `lib/` and test it. `cleanup-es` deletes data, so this is the highest-value gap. |
-| `CameraCapture` | Needs `getUserMedia` and real hardware. | Verify manually on a phone. |
-| `CopyLink` | Trivial. | None. |
+| `scripts/*.ts` entry points | They run on import and call `process.exit`, so the scripts themselves can't be unit-tested. The decisions in them are extracted into `lib/confirm.ts`, `lib/cleanup.ts`, `lib/setup.ts` and `lib/toys.ts` and tested there. Only `setup-es` idempotency is covered end to end, in the integration test. | Prompt wiring and the delete calls themselves are only checked by running the scripts against a cluster. |
+| `CameraCapture` | Tested with a mocked `getUserMedia` and canvas, so logic is covered but real camera hardware isn't. | Verify manually on a phone. |
 | Browser end-to-end | Needs a live cluster, a fixture and a browser runner, which is a lot for a demo. | A single Playwright smoke test: upload a fixture, watch the transcript stream, edit it and reload. |
 | Real OCR accuracy | Not deterministic. | Check by eye with your own fixtures. |
 | Toy matching | Not built yet. | Add tests with the feature: a mocked `search` for ranking logic and a live test for semantic results. |

@@ -52,7 +52,7 @@ The application architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md),
    npm run setup-es
    ```
 
-4. Optional, for the extended toy matching: seed the toy catalog (script still to be written):
+4. Optional, for the extended toy matching: seed a sample toy catalog (safe to re-run):
 
    ```bash
    npm run seed-toys

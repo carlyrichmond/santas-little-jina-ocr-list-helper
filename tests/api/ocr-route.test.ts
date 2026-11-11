@@ -178,4 +178,35 @@ describe('GET /api/lists/[id]/ocr', () => {
 
     expect(events(await body)[0][0]).toBe('error');
   });
+
+  it('gives up waiting and ends the stream once the deadline passes, without running OCR', async () => {
+    vi.useFakeTimers();
+    lists.claimList.mockResolvedValue({ kind: 'busy' });
+
+    const res = await GET(new Request('http://t'), ctx);
+    const body = res.text();
+    await vi.advanceTimersByTimeAsync(115_000); // maxDuration (120s) minus the 10s margin is 110s
+
+    expect(await body).toBe('');
+    expect(ocr.streamOcr).not.toHaveBeenCalled();
+    expect(lists.updateList).not.toHaveBeenCalled();
+  });
+
+  it('stops polling when the client disconnects while waiting', async () => {
+    vi.useFakeTimers();
+    lists.claimList.mockResolvedValue({ kind: 'busy' });
+
+    const ac = new AbortController();
+    await GET(new Request('http://t', { signal: ac.signal }), ctx);
+    await vi.advanceTimersByTimeAsync(1_000);
+    ac.abort();
+    await vi.advanceTimersByTimeAsync(1_500);
+    const callsAfterAbort = lists.claimList.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    // The client is gone, so the route has nobody to close the stream for; it just stops polling.
+    expect(lists.claimList.mock.calls.length).toBe(callsAfterAbort);
+    expect(ocr.streamOcr).not.toHaveBeenCalled();
+    expect(lists.releaseList).not.toHaveBeenCalled();
+  });
 });
