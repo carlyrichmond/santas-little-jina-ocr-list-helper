@@ -9,7 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe('getClient', () => {
+describe('get Elasticsearch client', () => {
   it('fails fast with a clear message when credentials are missing', async () => {
     vi.stubEnv('ES_URL', '');
     vi.stubEnv('ES_API_KEY', '');
@@ -28,7 +28,7 @@ describe('getClient', () => {
   });
 });
 
-describe('inference ID defaults', () => {
+describe('EIS inference ID defaults', () => {
   it('uses the preconfigured Jina Reader endpoint and no extraction endpoint by default', async () => {
     vi.stubEnv('ES_OCR_INFERENCE_ID', undefined as never);
     vi.stubEnv('ES_EMBED_INFERENCE_ID', undefined as never);
