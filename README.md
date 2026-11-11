@@ -69,10 +69,13 @@ Open http://localhost:3000. Camera access needs HTTPS except on `localhost`. To 
 Other scripts:
 
 ```bash
-npm test        # run unit tests
+npm test        # run unit, route and component tests
+npm run test:coverage   # same, with a coverage report
 npm run build   # production build
 npm start       # serve the production build
 ```
+
+See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
 
 ## Privacy
 
@@ -86,7 +89,7 @@ Delete the `christmas-lists` and `toys` indices and the inference endpoints that
 
 ```bash
 npm run cleanup-es -- --dry-run   # preview what would be deleted
-npm run cleanup-es                # asks you to type "delete" to confirm
+npm run cleanup-es                # asks you to confirm with Y or N
 ```
 
 Options: `--yes` skips the prompt (required when not in an interactive terminal), and `--keep-endpoints` deletes only the data. Preconfigured endpoints (IDs starting with `.`) are managed by Elastic and are never deleted.

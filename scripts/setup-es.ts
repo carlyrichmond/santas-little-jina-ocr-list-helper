@@ -155,9 +155,9 @@ async function confirmRecreate(): Promise<boolean> {
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question(`--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Type "recreate" to continue: `);
+  const answer = await rl.question(`--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `);
   rl.close();
-  return answer.trim().toLowerCase() === 'recreate';
+  return ['y', 'yes'].includes(answer.trim().toLowerCase());
 }
 
 async function main() {

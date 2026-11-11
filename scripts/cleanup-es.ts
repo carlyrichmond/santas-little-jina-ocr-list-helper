@@ -46,9 +46,9 @@ async function confirm(): Promise<boolean> {
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question('\nType "delete" to continue: ');
+  const answer = await rl.question('\nWould you like to proceed? (Y/N): ');
   rl.close();
-  return answer.trim().toLowerCase() === 'delete';
+  return ['y', 'yes'].includes(answer.trim().toLowerCase());
 }
 
 let failed = false;
