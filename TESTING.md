@@ -45,6 +45,7 @@ These run against a real deployment and write to the `christmas-lists` index, so
 |---|---|---|
 | `ocr.integration.test.ts` | `OCR_FIXTURE` pointing to a photo of handwriting | The request body and stream parsing in `lib/ocr.ts` really work. **If this fails, the endpoint's request or response shape has changed (it is a technical preview): fix `buildOcrBody` and `extractDelta`, then update their unit tests.** Skipped when `OCR_FIXTURE` is unset. |
 | `lists.integration.test.ts` | A set-up cluster | Of 5 concurrent `claimList` calls, exactly one wins. A list and its photo are one document. The API returns the list without the photo, and serves the photo on its own. Test documents are deleted afterwards. |
+| `seed-toys.integration.test.ts` | A set-up cluster with the embedding endpoint | `npm run seed-toys` indexes all 20 sample toys, a second run overwrites rather than duplicates, and a search by meaning finds the right toy, which shows the embeddings were really created. Only the toys the script seeds are removed afterwards. |
 | `setup.integration.test.ts` | A cluster with the OCR endpoint enabled | Two tests. A second `npm run setup-es` creates nothing and fails exactly as the first did, if at all. And `setup-es` exits 0, so the cluster is fully set up. The second test fails, with the script's output, if the OCR endpoint isn't available. |
 
 ## Coverage
@@ -81,7 +82,7 @@ Current results at the time of writing: `lib` 100% lines and 97% branches, `app/
 
 | Gap | Why | If it matters |
 |---|---|---|
-| `scripts/*.ts` entry points | They run on import and call `process.exit`, so the scripts themselves can't be unit-tested. The decisions in them are extracted into `lib/confirm.ts`, `lib/cleanup.ts`, `lib/setup.ts` and `lib/toys.ts` and tested there. Only `setup-es` idempotency is covered end to end, in the integration test. | Prompt wiring, the delete calls and the `seed-toys` bulk call itself are only checked by running the scripts against a cluster. `seed-toys` has not been run against a live cluster yet. |
+| `scripts/*.ts` entry points | They run on import and call `process.exit`, so the scripts themselves can't be unit-tested. The decisions in them are extracted into `lib/confirm.ts`, `lib/cleanup.ts`, `lib/setup.ts` and `lib/toys.ts` and tested there. Only `setup-es` and `seed-toys` are covered end to end, in the integration tests. | Prompt wiring and the delete calls are only checked by running the scripts against a cluster. The `seed-toys` bulk call has a live integration test. |
 | `CameraCapture` | Tested with a mocked `getUserMedia` and canvas, so logic is covered but real camera hardware isn't. | Verify manually on a phone. |
 | Browser end-to-end | Needs a live cluster, a fixture and a browser runner, which is a lot for a demo. | A single Playwright smoke test: upload a fixture, watch the transcript stream, edit it and reload. |
 | Real OCR accuracy | Not deterministic. The Hindi example in `example-lists/` came back as unrelated Bengali-looking text, while English and French lists were accurate. | Check by eye with your own fixtures, especially for non-Latin scripts. |

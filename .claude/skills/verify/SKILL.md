@@ -36,7 +36,7 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
   `DELETE <ES_URL>/_inference/embedding/zz-verify-embed`.
 - `npm run cleanup-es -- --dry-run` is safe. The Y/N prompt can be driven through a pty (`python3 pty.fork`), answering `n`.
   **Do not answer `y` against the user's cluster**: there is no safe target, it deletes `christmas-lists` and `toys`.
-- `npm run seed-toys` writes 20 docs to `toys` (it has not been verified live).
+- `npm run seed-toys` writes 20 docs to `toys` and is safe to re-run (verified live, 2026-11-30). Remove them again with the ids in `lib/toys.ts`, not a blanket delete.
 
 ## Gotchas
 
