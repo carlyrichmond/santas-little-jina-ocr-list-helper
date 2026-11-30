@@ -29,6 +29,7 @@ npm run test:watch        # watch mode
 npm run test:coverage     # same tests plus a coverage report
 npm run test:integration  # live-cluster tests (see below)
 npm run lint
+npm run format:check      # Prettier
 npm run typecheck         # use this, not `npx tsc`: that runs TypeScript 6 because of the lint shim in eslint.config.mjs
 ```
 

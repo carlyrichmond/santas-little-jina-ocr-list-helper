@@ -11,6 +11,8 @@
     "cleanup-es": "tsx --env-file=.env scripts/cleanup-es.ts",
     "lint": "eslint .",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "ES_INTEGRATION=1 node --env-file=.env ./node_modules/vitest/vitest.mjs run tests/integration"
@@ -46,6 +48,7 @@
     "eslint": "^10.14.0",
     "eslint-config-next": "^16.4.5",
     "jsdom": "^29.1.1",
+    "prettier": "^3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "typescript-6": "npm:typescript@^6.0.3",

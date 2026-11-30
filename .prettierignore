@@ -1,0 +1,17 @@
+# Generated, vendored or someone else's
+.next
+node_modules
+coverage
+out
+build
+package-lock.json
+design
+example-lists
+public
+# Prose is wrapped and tabled by hand
+*.md
+# Next.js rewrites this file itself, so Prettier and Next would keep undoing each other
+tsconfig.json
+next-env.d.ts
+# Hand-aligned design tokens: reformatting is churn, and design work is still touching it
+app/globals.css
