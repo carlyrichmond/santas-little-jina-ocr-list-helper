@@ -85,6 +85,22 @@ npm start                 # serve the production build
 
 See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
 
+## Example lists
+
+`example-lists/` has eight handwritten Christmas lists to try the OCR on, in six languages.
+
+| Files                                                                                          | Languages                                                | Source                                                               |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `aarav-hi.png`, `emily-en.png`, `ines-pt.png`, `lea-fr.png`, `matteo-it.png`, `pablo-es.png` | Hindi, English, Portuguese, French, Italian, Spanish     | Generated with help from Claude                                      |
+| `luna-fr.png`, `rafael-fr.png`                                                                 | French                                                   | Photographs of real children's letters, from the news articles below |
+
+The two photographs are included only to show OCR working on real handwriting. They come from these articles, and remain the property of their original authors and publishers. If you are the owner of one and want it removed, please open an issue on this repository.
+
+- Le Dauphiné Libéré, 24 December 2020: [Montélimar: drôles, tendres, colorées, voici de jolies lettres au père Noël](https://www.ledauphine.com/insolite/2020/12/24/montelimar-droles-tendres-colorees-voici-de-jolies-lettres-au-pere-noel)
+- La Nouvelle République, 21 December 2022: [Châteauroux: plus que quelques jours pour poster sa lettre au Père Noël](https://www.lanouvellerepublique.fr/indre/chateauroux-plus-que-quelques-jours-pour-poster-sa-lettre-au-pere-noel)
+
+OCR quality varies by script: the Hindi example is read poorly (see [TESTING.md](TESTING.md#not-covered)).
+
 ## Privacy
 
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.

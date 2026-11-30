@@ -78,9 +78,13 @@ The risk is real only if someone ignores the warning and exposes the app, or run
 - **Accepted risks:** listing and fetching every list and photo, enumerating IDs, uploading arbitrary images (limited to JPEG, PNG and WebP, and 8 MB of image data), and triggering paid OCR calls with no rate limit.
 - **Stays in place:** the API key never reaches the browser, the list API never returns the photo bytes (the photo has its own route), the image route serves only an allowlist of image types with `nosniff` and a sandboxing CSP, and `npm run cleanup-es` removes every list and photo.
 
-## Open question: where the sample images came from
+## Open question: the two press photographs
 
-`example-lists/` ships eight images. Some, such as `luna-fr` and `rafael-fr`, look like photographs of real handwritten letters and carry first names, and they were committed in `976edaa` and pushed. The repository does not record where they came from or whether their use was agreed. That is a separate question from authentication, and it matters more once the repository is shared or public, because the same concern applies to them as to any photo of a child's handwriting. See action item 4.
+`example-lists/` ships eight images. Six were generated with help from Claude. Two, `luna-fr` and `rafael-fr`, are photographs of real children's handwritten letters, and carry first names. They were committed in `976edaa` and pushed.
+
+Where they came from is now recorded in the README's "Example lists" section, which credits the two French news articles they were taken from (Le Dauphiné Libéré, 24 December 2020, and La Nouvelle République, 21 December 2022) and invites owners to ask for removal. Crediting a source is not the same as having permission to redistribute a newspaper's photograph of a child's letter, so that part is still open. See action item 5.
+
+The README names both articles for the two images without pinning each image to one link. The text of the Le Dauphiné article matches `rafael-fr`, but the La Nouvelle République article is behind a subscription, so which image came from which article could not be checked for `luna-fr`.
 
 ## Revisit this decision if
 
@@ -96,10 +100,12 @@ If that happens, don't restore the password gate and stop. Treat it as the start
 1. [x] Remove the password gate: `proxy.ts`, `lib/access.ts`, `lib/gate.ts`, their tests and the `APP_PASSWORD` setting (commit `d02ef95`).
 2. [x] State in the README that there is no authentication, that the app is for localhost or a trusted network only, and that it must not be exposed with a tunnel or deployed as it is.
 3. [x] Record the decision, and the finding it closes, in [ADR-001](adr-001-thin-backend-over-elasticsearch.md).
-4. [ ] Confirm where the images in `example-lists/` came from and whether their use was agreed, and record it (for example in a README in that folder), or replace them with images that are clearly free to share.
+4. [x] Record where the images in `example-lists/` came from: the README's "Example lists" section credits the two press photographs and says the other six were generated with help from Claude.
+5. [ ] Confirm that the two press photographs (`luna-fr`, `rafael-fr`) may be redistributed, or replace them with images that are clearly free to share. Also confirm which article each came from.
 
 ## Change log
 
 | Date | Change | Status after |
 |---|---|---|
 | 2026-11-30 | ADR written and accepted. Decision: no authentication or password gate, because this is a demo that is not intended for production. | Accepted |
+| 2026-11-30 | Provenance of `example-lists/` recorded in the README (six generated with help from Claude, two photographs from French news articles). Permission to redistribute the two photographs is still open (action item 5). | Accepted |
