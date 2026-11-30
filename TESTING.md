@@ -35,6 +35,10 @@ npm run typecheck         # use this, not `npx tsc`: that runs TypeScript 6 beca
 
 The default suite needs no Elasticsearch. Integration tests skip themselves unless you opt in, so `npm test` is safe in CI.
 
+### CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on Node 22 and 24 (the supported range in `package.json`). It runs `npm ci`, lint, `format:check`, `typecheck`, the tests with coverage (so a drop below the thresholds fails the build) and `next build`. The live-cluster integration tests are not run there, because they need a cluster and credentials.
+
 ### Integration tests
 
 These run against a real deployment and write to the `christmas-lists` index, so use a throwaway deployment or project.

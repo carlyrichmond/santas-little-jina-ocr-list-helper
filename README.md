@@ -1,5 +1,7 @@
 # JinaBells
 
+[![CI](https://github.com/carlyrichmond/santas-little-jina-ocr-list-helper/actions/workflows/ci.yml/badge.svg)](https://github.com/carlyrichmond/santas-little-jina-ocr-list-helper/actions/workflows/ci.yml)
+
 Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as part of the app JinaBells.
 
 <!-- TODO: add a screenshot of the app here. -->
