@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jina Bells redesign</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+/* ---------- Tokens ----------
+   Brand (expressive: hero, headline, night sky)  ->  --brand-*
+   EUI Borealis (UI controls, text, surfaces)       ->  --eui-*  */
+:root {
+  --brand-night: #101C3F;      /* Developer Blue */
+  --brand-poppy: #FA744E;      /* Poppy */
+  --brand-pink: #F04E98;       /* Pink */
+  --brand-yellow: #FEC514;     /* Yellow */
+  --brand-teal: #48EFCF;       /* Light Teal */
+
+  --eui-primary: #0B64DD;              /* colors.primary (= Elastic Blue) */
+  --eui-primary-hover: #0A52B3;
+  --eui-link: #1750BA;                 /* colors.link */
+  --eui-bg-plain: #FFFFFF;             /* backgroundBasePlain */
+  --eui-bg-subdued: #F6F9FC;           /* backgroundBaseSubdued */
+  --eui-bg-primary: #F1F6FF;           /* backgroundBasePrimary */
+  --eui-text-heading: #111C2C;         /* textHeading */
+  --eui-text: #384861;                 /* textParagraph */
+  --eui-text-subdued: #516381;         /* textSubdued */
+  --eui-border: #E3E8F2;               /* borderBaseSubdued */
+  --eui-border-plain: #CAD3E2;         /* borderBasePlain */
+  --eui-success-bg: #C9F3E3; --eui-success-text: #09724D;
+  --eui-warning-bg: #FDE9B5; --eui-warning-text: #825803;
+  --eui-danger-bg:  #FDDDD8; --eui-danger-text:  #A71627;
+  --eui-neutral-bg: #E3E8F2; --eui-neutral-text: #384861;
+  --eui-radius: 6px;
+  --eui-shadow: 0 .7px 1.4px rgba(7,16,31,.07), 0 1.9px 4px rgba(7,16,31,.05), 0 4.5px 10px rgba(7,16,31,.05);
+
+  --font-display: 'Mier B', 'Inter', Arial, sans-serif;   /* Mier B is licensed; Inter is the brand fallback */
+  --font-ui: 'Inter', BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-machine: 'Space Mono', 'Roboto Mono', Menlo, monospace;
+
+  --ease: cubic-bezier(.65, 0, .35, 1);  /* placeholder until brand easing values are confirmed */
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: var(--font-ui);
+  font-feature-settings: 'calt' 1, 'kern' 1, 'liga' 1;
+  color: var(--eui-text);
+  background: #DCE2EA;               /* canvas behind the frames only */
+  line-height: 1.55;
+}
+:focus-visible { outline: 2px solid var(--eui-primary); outline-offset: 2px; }
+
+/* ---------- Presentation canvas (not part of the app) ---------- */
+.canvas { max-width: 1320px; margin: 0 auto; padding: 40px 24px 80px; }
+.canvas > header h1 { font: 800 28px/1.14 var(--font-display); color: var(--eui-text-heading); margin: 0 0 6px; }
+.canvas > header p { margin: 0 0 32px; max-width: 70ch; }
+.frame-label { font-size: 14px; font-weight: 600; color: var(--eui-text-heading); margin: 40px 0 10px; }
+.frame { background: var(--eui-bg-subdued); border-radius: 10px; overflow: hidden; box-shadow: 0 12px 40px rgba(16,28,63,.18); }
+.frames-row { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+.phone { width: 390px; flex: none; }
+.phone .frame { border-radius: 28px; border: 8px solid #1C1E23; }
+
+/* ---------- App: night-sky masthead ---------- */
+.sky {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--brand-night);
+  color: #fff;
+}
+.sky::before {                       /* minimal gradient: three blurred brand ellipses */
+  content: '';
+  position: absolute; inset: -30%;
+  z-index: -2;
+  background:
+    radial-gradient(28% 34% at 78% 38%, var(--brand-pink) 0 40%, transparent 70%),
+    radial-gradient(24% 30% at 92% 70%, var(--brand-poppy) 0 40%, transparent 70%),
+    radial-gradient(14% 18% at 66% 78%, var(--brand-yellow) 0 35%, transparent 70%);
+  filter: blur(48px);
+  opacity: .9;
+  animation: breathe 14s var(--ease) infinite alternate;
+}
+.sky::after {                        /* grain texture, per the brand gradient recipe */
+  content: '';
+  position: absolute; inset: 0;
+  z-index: -1;
+  opacity: .16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes breathe { from { transform: scale(1) translate(0,0); } to { transform: scale(1.06) translate(-1.5%, 1%); } }
+@media (prefers-reduced-motion: reduce) { .sky::before { animation: none; } }
+
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 18px 32px; }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font: 800 22px/1 var(--font-display); letter-spacing: -.01em; }
+.wordmark img { height: 26px; width: auto; filter: brightness(0) invert(1); } /* monochrome logo on gradient */
+.topbar small { font-size: 13px; color: rgba(255,255,255,.75); }
+
+.hero { padding: 40px 32px 112px; max-width: 1120px; margin: 0 auto; }
+.hero h1 {
+  font: 800 clamp(40px, 6vw, 72px)/1.04 var(--font-display);
+  letter-spacing: -.025em;
+  margin: 0 0 16px;
+  max-width: 11ch;
+  color: #fff;
+}
+.hero p { font-size: 18px; line-height: 1.55; max-width: 46ch; margin: 0; color: rgba(255,255,255,.86); }
+
+.sky.compact .hero { padding: 8px 32px 28px; }
+.sky.compact::before { inset: -80% -10%; }
+
+/* ---------- App: page body ---------- */
+.page { max-width: 1120px; margin: 0 auto; padding: 0 32px 56px; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: start; margin-top: -72px; position: relative; }
+
+.panel { background: var(--eui-bg-plain); border: 1px solid var(--eui-border); border-radius: var(--eui-radius); box-shadow: var(--eui-shadow); padding: 24px; }
+.panel h2, .section-title { font: 700 20px/1.3 var(--font-ui); color: var(--eui-text-heading); margin: 0 0 20px; letter-spacing: -.01em; }
+
+/* EUI form row */
+.form-row { margin-bottom: 20px; }
+.form-row label { display: block; font-size: 12px; font-weight: 600; color: var(--eui-text-heading); margin-bottom: 4px; }
+.field {
+  width: 100%; height: 40px; padding: 0 12px;
+  font: 400 14px var(--font-ui); color: var(--eui-text-heading);
+  background: var(--eui-bg-plain); border: 1px solid var(--eui-border-plain); border-radius: var(--eui-radius);
+}
+.field:focus { outline: none; border-color: var(--eui-primary); box-shadow: inset 0 -2px 0 var(--eui-primary); }
+.help { font-size: 12px; color: var(--eui-text-subdued); margin-top: 4px; }
+
+/* Capture choice, modelled on EuiFilePicker (large) */
+.capture { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+.capture button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  padding: 18px; min-height: 132px; text-align: left;
+  font: inherit; color: var(--eui-text-heading); cursor: pointer;
+  background: var(--eui-bg-subdued);
+  border: 1px dashed var(--eui-border-plain); border-radius: var(--eui-radius);
+  transition: background-color .15s var(--ease), border-color .15s var(--ease);
+}
+.capture button:hover { background: var(--eui-bg-primary); border-color: var(--eui-primary); }
+.capture svg { width: 28px; height: 28px; color: var(--eui-primary); }
+.capture strong { font-size: 15px; font-weight: 600; display: block; }
+.capture span { font-size: 13px; color: var(--eui-text-subdued); }
+
+/* EUI buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 16px;
+  font: 500 14px var(--font-ui); border-radius: var(--eui-radius); cursor: pointer;
+  border: 1px solid transparent; text-decoration: none; white-space: nowrap;
+}
+.btn svg { width: 16px; height: 16px; }
+.btn-fill { background: var(--eui-primary); color: #fff; }
+.btn-fill:hover { background: var(--eui-primary-hover); }
+.btn-fill[disabled] { background: #ECF1F9; color: #6A7FA0; cursor: not-allowed; }
+.btn-base { background: var(--eui-bg-primary); color: var(--eui-link); }
+.btn-empty { background: transparent; color: var(--eui-link); padding: 0 8px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row .btn-fill { margin-left: auto; }
+
+/* Recent lists, modelled on EuiBasicTable rows */
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent li + li { border-top: 1px solid var(--eui-border); }
+.recent a { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 0; text-decoration: none; }
+.recent .name { font-weight: 600; color: var(--eui-link); font-size: 15px; }
+.recent a:hover .name { text-decoration: underline; }
+.recent time { grid-column: 1; font-size: 12px; color: var(--eui-text-subdued); font-variant-numeric: tabular-nums; }
+.recent .badge { grid-row: 1 / span 2; grid-column: 2; }
+
+/* EuiBadge / EuiHealth-style status */
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.done { background: var(--eui-success-bg); color: var(--eui-success-text); }
+.badge.processing { background: var(--eui-warning-bg); color: var(--eui-warning-text); }
+.badge.pending { background: var(--eui-neutral-bg); color: var(--eui-neutral-text); }
+.badge.failed { background: var(--eui-danger-bg); color: var(--eui-danger-text); }
+
+/* ---------- List page ---------- */
+.list-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.back { display: inline-flex; align-items: center; gap: 4px; color: rgba(255,255,255,.85); font-size: 14px; text-decoration: none; margin-bottom: 12px; }
+.back:hover { color: #fff; text-decoration: underline; }
+.back svg { width: 16px; height: 16px; }
+.list-head h1 { font: 800 clamp(32px, 4.5vw, 52px)/1.08 var(--font-display); letter-spacing: -.02em; margin: 0; color: #fff; }
+.btn-ghost { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+.btn-ghost:hover { background: rgba(255,255,255,.2); }
+
+.reading { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: start; padding-top: 32px; }
+.letter { margin: 0; background: #F5F7FA; border: 1px solid var(--eui-border); border-radius: var(--eui-radius); padding: 20px; }
+.letter img { display: block; width: 100%; max-height: 640px; object-fit: contain; }
+.letter figcaption { font-size: 12px; color: var(--eui-text-subdued); margin-top: 10px; }
+
+.transcript-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.transcript-head h2 { margin: 0; }
+.transcript {
+  background: var(--eui-bg-plain); border: 1px solid var(--eui-border); border-radius: var(--eui-radius);
+  padding: 24px 28px; min-height: 12em;
+  font: 15px/1.7 var(--font-machine); color: var(--eui-text-heading);
+  white-space: pre-wrap; word-break: break-word;
+}
+.cursor::after { content: ''; display: inline-block; width: .55em; height: 1.1em; margin-left: 2px; vertical-align: -.18em; background: var(--eui-primary); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } }
+.progress { height: 4px; border-radius: 2px; background: var(--eui-border); overflow: hidden; margin-bottom: 12px; }
+.progress span { display: block; width: 40%; height: 100%; background: var(--eui-primary); animation: slide 1.6s var(--ease) infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+textarea.field { height: auto; min-height: 18em; padding: 16px; font: 14px/1.7 var(--font-machine); resize: vertical; }
+
+/* EuiCallOut (danger) */
+.callout { border-radius: var(--eui-radius); padding: 12px 16px; font-size: 14px; margin-bottom: 12px; }
+.callout.danger { background: #FFF3F1; color: var(--eui-danger-text); border: 1px solid #FFC9C2; }
+.callout strong { display: block; color: var(--eui-danger-text); }
+.callout p { margin: 2px 0 0; color: var(--eui-text); }
+
+/* EuiToast */
+.toast { display: inline-flex; align-items: center; gap: 8px; background: var(--eui-bg-plain); border: 1px solid var(--eui-border); border-left: 4px solid var(--eui-success-text); border-radius: 0; box-shadow: var(--eui-shadow); padding: 10px 14px; font-size: 14px; color: var(--eui-text-heading); }
+
+/* Camera */
+.camera { position: relative; border-radius: var(--eui-radius); overflow: hidden; background: #07101F; aspect-ratio: 3 / 4; margin-bottom: 12px; }
+.camera img { width: 100%; height: 100%; object-fit: cover; opacity: .9; transform: rotate(-3deg) scale(1.1); }
+.camera .frame-guide { position: absolute; inset: 8% 7%; border: 2px solid rgba(255,255,255,.85); border-radius: 8px; }
+.camera .frame-guide::after { content: 'Fit the whole letter inside the frame'; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); white-space: nowrap; background: rgba(7,16,31,.7); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 4px; }
+
+/* Phone overrides (in production these are media queries) */
+.phone .topbar { padding: 14px 16px; }
+.phone .topbar small { display: none; }
+.phone .hero { padding: 8px 16px 72px; }
+.phone .hero h1 { font-size: 40px; }
+.phone .hero p { font-size: 16px; }
+.phone .page { padding: 0 16px 32px; }
+.phone .home-grid { grid-template-columns: 1fr; margin-top: -48px; gap: 24px; }
+.phone .panel { padding: 16px; }
+.phone .sky.compact .hero { padding: 4px 16px 20px; }
+.phone .list-head h1 { font-size: 32px; }
+.phone .reading { grid-template-columns: 1fr; gap: 20px; padding-top: 20px; }
+.phone .transcript { padding: 16px; font-size: 14px; }
+.btn.block { width: 100%; }
+
+@media (max-width: 860px) {
+  .home-grid, .reading { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <header>
+    <h1>Jina Bells: redesign mockup</h1>
+    <p>Hybrid rule: the Elastic brand drives the masthead (Developer Blue night sky, a three-colour minimal gradient, Mier B headlines). EUI Borealis tokens drive every control, text colour, status and surface below it. Same features as today: name + photo or upload, recent lists, live transcript, edit, retry, copy link.</p>
+  </header>
+
+  <!-- ============ 1. HOME, DESKTOP ============ -->
+  <div class="frame-label">Home, desktop: start a new list</div>
+  <div class="frame">
+    <div class="sky">
+      <div class="topbar">
+        <a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a>
+        <small>Santa's list helper, powered by jina-ocr-v1 and Elasticsearch</small>
+      </div>
+      <div class="hero">
+        <h1>Read every letter to Santa</h1>
+        <p>Photograph a child's handwritten list. Jina turns it into text you can check, fix and share with the workshop.</p>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="home-grid">
+        <section class="panel" aria-labelledby="new-list">
+          <h2 id="new-list">New list</h2>
+          <div class="form-row">
+            <label for="name">Child's first name</label>
+            <input class="field" id="name" value="Emily" maxlength="40">
+          </div>
+          <div class="capture" role="group" aria-label="Add the letter">
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <div><strong>Take photo</strong><span>Use this device's camera</span></div>
+            </button>
+            <button type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v4h16v-4"/></svg>
+              <div><strong>Upload scan</strong><span>JPG, PNG or HEIC</span></div>
+            </button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-fill" disabled>Read the list</button>
+          </div>
+          <p class="help">Add a name and a photo to continue.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="recent">
+          <h2 id="recent">Recent lists</h2>
+          <ul class="recent">
+            <li><a href="#"><span class="name">Emily</span><time>Today, 09:14</time><span class="badge processing">Reading</span></a></li>
+            <li><a href="#"><span class="name">Aarav</span><time>Today, 08:52</time><span class="badge done">Done</span></a></li>
+            <li><a href="#"><span class="name">Léa</span><time>Yesterday, 17:30</time><span class="badge done">Done</span></a></li>
+            <li><a href="#"><span class="name">Matteo</span><time>Yesterday, 16:05</time><span class="badge failed">Failed</span></a></li>
+            <li><a href="#"><span class="name">Inês</span><time>28 Nov, 11:20</time><span class="badge pending">Waiting</span></a></li>
+            <li><a href="#"><span class="name">Pablo</span><time>27 Nov, 10:02</time><span class="badge done">Done</span></a></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 2. LIST PAGE, DESKTOP ============ -->
+  <div class="frame-label">List page, desktop: transcript streaming in</div>
+  <div class="frame">
+    <div class="sky compact">
+      <div class="topbar">
+        <a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a>
+      </div>
+      <div class="hero">
+        <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+        <div class="list-head">
+          <h1>Emily's list</h1>
+          <button class="btn btn-ghost"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/></svg>Copy list link</button>
+        </div>
+      </div>
+    </div>
+    <div class="page">
+      <div class="reading">
+        <figure class="letter">
+          <img src="{{EMILY}}" alt="Emily's handwritten Christmas list">
+          <figcaption>Uploaded today at 09:14</figcaption>
+        </figure>
+        <section aria-labelledby="t1">
+          <div class="transcript-head">
+            <h2 class="section-title" id="t1">Transcript</h2>
+            <span class="badge processing">Reading</span>
+          </div>
+          <div class="progress" aria-hidden="true"><span></span></div>
+          <div class="transcript cursor" aria-live="polite">Dear Santa
+
+My name is Emily and I am 8. I have been very good this year (mostly). I helped Mummy decorate the tree and I lernt to ride my bike without stabilisers!
+
+For Christmas please can I have:
+- a art set with glitter pens
+- a hamster (I will look after it)
+- roller skates</div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 3. LIST PAGE, DONE ============ -->
+  <div class="frame-label">List page, desktop: transcript done, link copied</div>
+  <div class="frame">
+    <div class="sky compact">
+      <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+      <div class="hero">
+        <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+        <div class="list-head">
+          <h1>Emily's list</h1>
+          <span class="toast"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#09724D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>List link copied</span>
+        </div>
+      </div>
+    </div>
+    <div class="page">
+      <div class="reading">
+        <figure class="letter">
+          <img src="{{EMILY}}" alt="Emily's handwritten Christmas list">
+          <figcaption>Uploaded today at 09:14</figcaption>
+        </figure>
+        <section aria-labelledby="t2">
+          <div class="transcript-head">
+            <h2 class="section-title" id="t2">Transcript</h2>
+            <span class="badge done">Done</span>
+          </div>
+          <div class="transcript">Dear Santa
+
+My name is Emily and I am 8. I have been very good this year (mostly). I helped Mummy decorate the tree and I lernt to ride my bike without stabilisers!
+
+For Christmas please can I have:
+- a art set with glitter pens
+- a hamster (I will look after it)
+- roller skates
+- a book about space
+
+I will leave you a mince pie and a carrot for Rudolph.
+
+Love from
+Emily xx
+
+P.S. How do you get in? We haven't got a chimney!</div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn btn-base"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>Edit transcript</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 4. PHONES ============ -->
+  <div class="frames-row">
+    <div class="phone">
+      <div class="frame-label">Phone: camera capture</div>
+      <div class="frame">
+        <div class="sky">
+          <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+          <div class="hero"><h1>Read every letter to Santa</h1></div>
+        </div>
+        <div class="page">
+          <div class="home-grid">
+            <section class="panel">
+              <h2>New list</h2>
+              <div class="form-row">
+                <label for="n2">Child's first name</label>
+                <input class="field" id="n2" value="Emily">
+              </div>
+              <div class="camera">
+                <img src="{{EMILY}}" alt="">
+                <div class="frame-guide"></div>
+              </div>
+              <button class="btn btn-fill block"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Capture photo</button>
+              <div class="btn-row" style="margin-top:8px"><button class="btn btn-empty">Back</button></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="frame-label">Phone: reading failed</div>
+      <div class="frame">
+        <div class="sky compact">
+          <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+          <div class="hero">
+            <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+            <div class="list-head"><h1>Matteo's list</h1></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="reading">
+            <section>
+              <div class="transcript-head">
+                <h2 class="section-title">Transcript</h2>
+                <span class="badge failed">Failed</span>
+              </div>
+              <div class="callout danger" role="alert">
+                <strong>Couldn't read Matteo's list</strong>
+                <p>The connection dropped while reading. Try again, or retake the photo if it's blurry.</p>
+              </div>
+              <button class="btn btn-fill block">Try again</button>
+              <button class="btn btn-ghost block" style="margin-top:8px;color:var(--eui-link);background:var(--eui-bg-primary);border-color:transparent">Copy list link</button>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="frame-label">Phone: editing the transcript</div>
+      <div class="frame">
+        <div class="sky compact">
+          <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+          <div class="hero">
+            <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+            <div class="list-head"><h1>Emily's list</h1></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="reading">
+            <section>
+              <div class="transcript-head"><h2 class="section-title">Edit transcript</h2></div>
+              <label for="ta" class="help" style="display:block;margin:0 0 6px">Fix anything Jina misread. Your edits replace the saved transcript.</label>
+              <textarea id="ta" class="field">For Christmas please can I have:
+- an art set with glitter pens
+- a hamster (I will look after it)
+- roller skates
+- a book about space</textarea>
+              <div class="btn-row" style="margin-top:12px">
+                <button class="btn btn-empty">Cancel</button>
+                <button class="btn btn-fill">Save transcript</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
