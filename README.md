@@ -85,6 +85,8 @@ npm start                 # serve the production build
 
 See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
 
+Building needs no network access: the fonts (Inter and Space Mono) are bundled in [`app/fonts`](app/fonts), with their licences, instead of being fetched from Google Fonts.
+
 ## Example lists
 
 `example-lists/` has eight handwritten Christmas lists to try the OCR on, in six languages.

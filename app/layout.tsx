@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Space_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
 // Brand type: Inter for paragraphs and UI (also EUI's font), Space Mono for machine-read text.
-const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', display: 'swap' });
-const spaceMono = Space_Mono({
-  subsets: ['latin', 'latin-ext'],
+// The font files are bundled in app/fonts, so building and running need no network access. See app/fonts/README.md.
+const inter = localFont({
+  src: './fonts/inter-latin-variable.woff2',
+  weight: '100 900', // a variable font: one file covers every weight
+  variable: '--font-inter',
+  display: 'swap',
+});
+const spaceMono = localFont({
+  src: './fonts/space-mono-latin-400.woff2',
   weight: '400',
   variable: '--font-space-mono',
   display: 'swap',
