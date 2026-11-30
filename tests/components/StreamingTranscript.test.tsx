@@ -55,7 +55,7 @@ describe('StreamingTranscript', () => {
 
     source().emit('done', { text: 'Dear Santa,' });
     expect(screen.getByText('Dear Santa,')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit text' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Edit transcript/ })).toBeInTheDocument();
     expect(source().closed).toBe(true);
   });
 
@@ -64,7 +64,7 @@ describe('StreamingTranscript', () => {
     source().emit('error', { error: 'Could not read the list. Please try again.' });
     expect(screen.getByRole('alert')).toHaveTextContent('Could not read the list');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(FakeEventSource.instances).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -95,11 +95,11 @@ describe('StreamingTranscript', () => {
       fetchMock.mockResolvedValue({ ok: true });
       render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
 
-      await userEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
       const box = screen.getByRole('textbox');
       await userEvent.clear(box);
       await userEvent.type(box, '- a red bike');
-      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
 
       expect(fetchMock).toHaveBeenCalledWith('/api/lists/abc', expect.objectContaining({ method: 'PATCH' }));
       expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ocr_markdown: '- a red bike' });
@@ -110,8 +110,8 @@ describe('StreamingTranscript', () => {
       fetchMock.mockResolvedValue({ ok: false });
       render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
 
-      await userEvent.click(screen.getByRole('button', { name: 'Edit text' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your edits');
       expect(screen.getByRole('textbox')).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('StreamingTranscript', () => {
 
     it('discards the draft on cancel', async () => {
       render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
-      await userEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
       await userEvent.type(screen.getByRole('textbox'), ' extra');
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.getByText('- a bike')).toBeInTheDocument();

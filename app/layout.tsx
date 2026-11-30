@@ -1,6 +1,15 @@
 import type { Metadata, Viewport } from 'next';
-import Link from 'next/link';
+import { Inter, Space_Mono } from 'next/font/google';
 import './globals.css';
+
+// Brand type: Inter for paragraphs and UI (also EUI's font), Space Mono for machine-read text.
+const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-inter', display: 'swap' });
+const spaceMono = Space_Mono({
+  subsets: ['latin', 'latin-ext'],
+  weight: '400',
+  variable: '--font-space-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: "Santa's List Helper",
@@ -11,23 +20,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#C61E25',
+  themeColor: '#101C3F', // brand Developer Blue, matches the masthead
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${inter.variable} ${spaceMono.variable}`}>
       <body>
-        <header className="banner">
-          <div className="banner-inner">
-            <Link href="/" className="banner-title">
-              🎄
-              {/* eslint-disable-next-line @next/next/no-img-element -- small static logo */}
-              <img className="jina-logo" src="/jina-logo.webp" alt="Jina" />
-              Bells
-            </Link>
-          </div>
-        </header>
         <main>{children}</main>
       </body>
     </html>

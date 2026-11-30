@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Icon from './Icon';
 
 interface Props {
   onCapture: (blob: Blob) => void;
@@ -47,13 +48,15 @@ export default function CameraCapture({ onCapture }: Props) {
   if (fallback) {
     return (
       <div className="stack">
-        <p className="muted">Live camera isn&apos;t available here, so we&apos;ll use your device camera instead.</p>
+        <label htmlFor="camera-fallback">Photo of the letter</label>
         <input
+          id="camera-fallback"
           type="file"
           accept="image/*"
           capture="environment"
           onChange={(e) => e.target.files?.[0] && onCapture(e.target.files[0])}
         />
+        <p className="help">Live camera isn&apos;t available here, so we&apos;ll use your device camera instead.</p>
       </div>
     );
   }
@@ -62,10 +65,13 @@ export default function CameraCapture({ onCapture }: Props) {
     <div className="stack">
       <div className="camera">
         <video ref={videoRef} autoPlay playsInline muted />
-        <div className="frame" />
+        <div className="frame-guide">
+          <span>Fit the whole letter inside the frame</span>
+        </div>
       </div>
-      <button type="button" className="primary" onClick={capture}>
-        📷 Capture
+      <button type="button" className="btn btn-fill btn-block" onClick={capture}>
+        <Icon name="camera" />
+        Capture photo
       </button>
     </div>
   );

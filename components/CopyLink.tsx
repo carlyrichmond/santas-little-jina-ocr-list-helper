@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Icon from './Icon';
 
 export default function CopyLink({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);
@@ -16,8 +17,9 @@ export default function CopyLink({ path }: { path: string }) {
   }
 
   return (
-    <button type="button" onClick={copy}>
-      {copied ? '✓ Copied' : '🔗 Copy list URL'}
+    <button type="button" className="btn btn-ghost" onClick={copy} aria-live="polite">
+      <Icon name={copied ? 'check' : 'link'} />
+      {copied ? 'List link copied' : 'Copy list link'}
     </button>
   );
 }

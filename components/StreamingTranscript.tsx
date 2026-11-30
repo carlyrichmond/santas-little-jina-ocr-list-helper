@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Icon from './Icon';
+import StatusBadge from './StatusBadge';
 
 interface Props {
   id: string;
@@ -69,62 +71,87 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
     }
   }
 
+  if (editing) {
+    return (
+      <section aria-labelledby="transcript-title">
+        <div className="transcript-head">
+          <h2 id="transcript-title" className="section-title">
+            Edit transcript
+          </h2>
+        </div>
+        <label htmlFor="transcript-draft" className="help">
+          Fix anything Jina misread. Your edits replace the saved transcript.
+        </label>
+        <textarea id="transcript-draft" rows={12} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        {error && (
+          <div className="callout" role="alert">
+            <strong>{error}</strong>
+            <p>Check your connection, then save again.</p>
+          </div>
+        )}
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-empty"
+            onClick={() => {
+              setError(null);
+              setEditing(false);
+            }}
+          >
+            Cancel
+          </button>
+          <button type="button" className="btn btn-fill" onClick={save}>
+            Save transcript
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="stack">
-      <h2>Transcript</h2>
-      {editing ? (
-        <>
-          <textarea rows={12} value={draft} onChange={(e) => setDraft(e.target.value)} />
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="row">
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setEditing(false);
-              }}
-            >
-              Cancel
-            </button>
-            <button type="button" className="primary" onClick={save}>
-              Save
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className={`card transcript${status === 'processing' ? ' cursor' : ''}`} aria-live="polite">
-            {text || (status === 'processing' ? 'Reading the list…' : '')}
-          </div>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="row">
-            {status === 'done' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(text);
-                  setEditing(true);
-                }}
-              >
-                Edit text
-              </button>
-            )}
-            {status === 'failed' && (
-              <button type="button" className="primary" onClick={retry}>
-                Retry
-              </button>
-            )}
-          </div>
-        </>
+    <section aria-labelledby="transcript-title">
+      <div className="transcript-head">
+        <h2 id="transcript-title" className="section-title">
+          Transcript
+        </h2>
+        <StatusBadge status={status} />
+      </div>
+      {status === 'processing' && (
+        <div className="progress" aria-hidden="true">
+          <span />
+        </div>
       )}
+      {error && (
+        <div className="callout" role="alert">
+          <strong>{error}</strong>
+          {status === 'failed' && <p>Try again, or start a new list with a sharper photo.</p>}
+        </div>
+      )}
+      {status !== 'failed' && (
+        <div className={`transcript${status === 'processing' ? ' cursor' : ''}`} aria-live="polite">
+          {text || (status === 'processing' ? 'Reading the list…' : '')}
+        </div>
+      )}
+      <div className="btn-row">
+        {status === 'done' && (
+          <button
+            type="button"
+            className="btn btn-base"
+            onClick={() => {
+              setDraft(text);
+              setEditing(true);
+            }}
+          >
+            <Icon name="edit" />
+            Edit transcript
+          </button>
+        )}
+        {status === 'failed' && (
+          <button type="button" className="btn btn-fill" onClick={retry}>
+            Try again
+          </button>
+        )}
+      </div>
     </section>
   );
 }

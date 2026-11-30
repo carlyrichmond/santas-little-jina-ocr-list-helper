@@ -24,7 +24,7 @@ const click = () => act(async () => fireEvent.click(screen.getByRole('button')))
 describe('CopyLink', () => {
   it('starts with the call to action', () => {
     render(<CopyLink path="/lists/abc" />);
-    expect(screen.getByRole('button', { name: /Copy list URL/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy list link/ })).toBeInTheDocument();
   });
 
   it('copies the full URL and confirms', async () => {
@@ -35,7 +35,7 @@ describe('CopyLink', () => {
     await click();
 
     expect(writeText).toHaveBeenCalledWith(`${location.origin}/lists/abc`);
-    expect(screen.getByRole('button', { name: /Copied/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /copied/ })).toBeInTheDocument();
     expect(window.prompt).not.toHaveBeenCalled();
   });
 
@@ -45,9 +45,9 @@ describe('CopyLink', () => {
     await click();
 
     await act(async () => vi.advanceTimersByTime(1_999));
-    expect(screen.getByRole('button', { name: /Copied/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /copied/ })).toBeInTheDocument();
     await act(async () => vi.advanceTimersByTime(2));
-    expect(screen.getByRole('button', { name: /Copy list URL/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy list link/ })).toBeInTheDocument();
   });
 
   it('falls back to a prompt when the clipboard rejects (permission denied)', async () => {
@@ -57,7 +57,7 @@ describe('CopyLink', () => {
     await click();
 
     expect(window.prompt).toHaveBeenCalledWith('Copy this link', `${location.origin}/lists/abc`);
-    expect(screen.queryByRole('button', { name: /Copied/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /copied/ })).not.toBeInTheDocument();
   });
 
   it('falls back to a prompt when the clipboard API is unavailable (plain HTTP)', async () => {

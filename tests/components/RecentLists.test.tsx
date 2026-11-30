@@ -18,13 +18,23 @@ describe('RecentLists', () => {
     recentLists.mockResolvedValue([{ id: 'a', child_name: 'Emma', status: 'done' }]);
     render(await RecentLists());
     expect(screen.getByRole('link', { name: /Emma/ })).toHaveAttribute('href', '/lists/a');
-    expect(screen.getByText('done')).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeInTheDocument();
   });
 
-  it('renders nothing when there are no lists', async () => {
+  it('shows the date each list was created', async () => {
+    recentLists.mockResolvedValue([
+      { id: 'a', child_name: 'Emma', status: 'pending', created_at: '2026-11-30T09:14:00Z' },
+    ]);
+    render(await RecentLists());
+    expect(screen.getByText('Waiting')).toBeInTheDocument();
+    expect(document.querySelector('time')).toHaveAttribute('dateTime', '2026-11-30T09:14:00Z');
+  });
+
+  it('shows an empty state when there are no lists', async () => {
     recentLists.mockResolvedValue([]);
-    const { container } = render(await RecentLists());
-    expect(container).toBeEmptyDOMElement();
+    render(await RecentLists());
+    expect(screen.getByText(/No lists yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('shows a hint instead of crashing the page when Elasticsearch is not set up', async () => {
