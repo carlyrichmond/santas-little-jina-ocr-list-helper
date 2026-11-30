@@ -1,4 +1,6 @@
-# ADR-001: Keep Next.js as a thin backend over Elasticsearch, and split the image out of the list document
+# ADR-001: Keep Next.js as a thin backend over Elasticsearch
+
+*This ADR originally also proposed splitting the photo out of the list document. That was implemented and then reversed on 2026-11-30 (see the amendments and the change log), so the title now names only the decision that stands. The file was renamed to match.*
 
 [Back to the architecture overview](ARCHITECTURE.md)
 
@@ -135,7 +137,7 @@ The image split was reversed. The photo is stored as two fields (`image_data` an
 
 | Date | Change | Status after |
 |---|---|---|
-| 2026-11-10 | ADR proposed: keep Next.js as a thin backend over Elasticsearch, and split the photo out of the list document into its own index. | Proposed |
+| 2026-11-10 | ADR proposed: keep Next.js as a thin backend over Elasticsearch, and split the photo out of the list document into its own index. (Original title: "Keep Next.js as a thin backend over Elasticsearch, and split the image out of the list document".) | Proposed |
 | 2026-11-30 | Status set to Accepted. Amendment added for [ADR-002](adr-002-semantic-text-vs-image-embeddings.md): the searchable fields stay in `christmas-lists`, and the split is not a prerequisite for search. | Accepted |
 | 2026-11-30 | Action items 1 and 2 implemented: the `christmas-list-images` index, `getListImage`, a claim that reads the photo late, and the image route. | Accepted |
 | 2026-11-30 | The photo is no longer stored. The image index, image route, OCR stream route, claim logic and `status` and `error` fields are removed. OCR runs during the upload request and only the transcript is indexed. | Accepted, amended |

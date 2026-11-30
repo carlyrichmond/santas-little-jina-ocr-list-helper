@@ -79,5 +79,5 @@ The request body is `{ input: [{ content: { type: 'image', format: 'base64', val
 
 | ADR | Title | Status |
 |---|---|---|
-| [ADR-001](adr-001-thin-backend-and-separate-image.md) | Keep Next.js as a thin backend over Elasticsearch, and split the image out of the list document | Accepted, amended: the split was reversed |
+| [ADR-001](adr-001-thin-backend-over-elasticsearch.md) | Keep Next.js as a thin backend over Elasticsearch | Accepted. The image split it also proposed was implemented, then reversed |
 | [ADR-002](adr-002-semantic-text-vs-image-embeddings.md) | Make lists searchable with `semantic_text` on the OCR transcript and a separate lexical field | Proposed |

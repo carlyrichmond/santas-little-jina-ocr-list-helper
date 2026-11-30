@@ -2,8 +2,7 @@
 
 Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as part of the app JinaBells.
 
-TODO
-![JinaBells Screenshot]()
+<!-- TODO: add a screenshot of the app here. -->
 
 Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
