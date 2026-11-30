@@ -32,9 +32,11 @@ const OCR_ENDPOINT_CONFIG = {
   service_settings: { model_id: 'jina-reader' },
 };
 
+// The `embedding` task type serves the multimodal omni models. The text-only models
+// (e.g. jina-embeddings-v5-text-small) are `text_embedding` and would be rejected here.
 const EMBED_ENDPOINT_CONFIG = {
   service: 'elastic',
-  service_settings: { model_id: 'jina-embeddings-v5-text-small' },
+  service_settings: { model_id: 'jina-embeddings-v5-omni-nano' },
 };
 
 function isNotFound(e: unknown) {
@@ -181,7 +183,7 @@ async function main() {
   }
 
   await ensureEndpoint('document_extraction', OCR_INFERENCE_ID, OCR_ENDPOINT_CONFIG);
-  const embedReady = await ensureEndpoint('text_embedding', EMBED_INFERENCE_ID, EMBED_ENDPOINT_CONFIG);
+  const embedReady = await ensureEndpoint('embedding', EMBED_INFERENCE_ID, EMBED_ENDPOINT_CONFIG);
   await ensureIndex(LISTS_INDEX, listsMappings);
 
   if (embedReady) {

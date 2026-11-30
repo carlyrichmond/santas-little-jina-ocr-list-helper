@@ -5,22 +5,23 @@ Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as pa
 TODO
 ![JinaBells Screenshot]()
 
-Santa (or an elf) uploads takes a photo of a child's handwritten list, uploads a scan, or pastes a scan URL. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
+Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
-> **Status:** the OCR flow (camera, upload or URL → transcript stored in Elasticsearch → list URL) is built but untested against a live cluster. The `document_extraction` request and stream shapes are still unconfirmed (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). The extended toy-matching flow isn't built yet.
+> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
 
 ## Architecture
 
-The application architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md), which has the C4 system context and container diagrams, the OCR request flow and an evaluation of the design.
+The application architecture is described in [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md), which has the C4 system context and container diagrams and the OCR request flow. The design decisions are recorded as ADRs in the same folder.
 
 ## Prerequisites
 
 - Node.js 20 or later (developed on Node 24) and npm
-- Elasticsearch 9.6+ or Elastic Cloud Serverless with EIS enabled. `document_extraction` is a technical preview, and the `.jina-reader` endpoint may need enabling on your deployment.
-- An Elasticsearch API key with:
-  - write access to the `christmas-lists` index
-  - read access to the `toys` index
-  - privileges to use the inference endpoints below
+- Elasticsearch 9.6+ or Elastic Cloud Serverless with EIS enabled. `document_extraction` is a technical preview, and Elastic's announcement says it is available with Enterprise subscriptions. If `GET _inference/document_extraction/.jina-reader` returns a 404, or creating your own endpoint fails with `403 Not authorized to use this model`, it isn't enabled for your organisation yet.
+- An Elasticsearch API key. The running app needs:
+  - read and write access to the `christmas-lists` index
+  - the `monitor_inference` cluster privilege, to call the OCR endpoint
+
+  `npm run setup-es`, `seed-toys` and `cleanup-es` need more: create and delete index access on `christmas-lists` and `toys`, write access to `toys` for seeding, and the `manage_inference` cluster privilege to create and delete endpoints. Use a separate key for these if you prefer to keep the runtime key narrow.
 
 ## Setup
 
@@ -41,12 +42,14 @@ The application architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md),
    | `ES_URL` | Yes | Elasticsearch endpoint, e.g. `https://your-deployment.es.region.cloud.es.io` |
    | `ES_API_KEY` | Yes | Elasticsearch API key (see the privileges above) |
    | `ES_OCR_INFERENCE_ID` | No | `document_extraction` endpoint used for OCR. Defaults to the preconfigured `.jina-reader`. |
-   | `ES_EMBED_INFERENCE_ID` | No | `text_embedding` endpoint for toy search. Defaults to `santa-embed`. |
-   | `ES_EXTRACT_INFERENCE_ID` | No | `chat_completion` endpoint used to pull items out of the list. Optional: if blank, items are parsed from the Markdown list instead of an LLM. |
+   | `ES_EMBED_INFERENCE_ID` | No | `embedding` endpoint for toy search. Defaults to `santa-embed`, which `setup-es` creates with `jina-embeddings-v5-omni-nano`. You can instead point it at the preconfigured `.jina-embeddings-v5-omni-nano`. |
+   | `ES_EXTRACT_INFERENCE_ID` | No | Reserved for the planned item extraction (a `chat_completion` endpoint). Nothing reads it yet, so leave it blank. |
 
    The OCR variables only matter once you run the app. Check which endpoints your deployment has with `GET _inference` in Kibana Dev Tools.
 
-3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run, and `-- --recreate` rebuilds the indices:
+   Variables already exported in your shell take precedence over `.env`, because Node's `--env-file` and Next.js don't override them. If a script or the app talks to the wrong cluster after you change `.env`, check `printenv ES_URL` and `unset` any stale values.
+
+3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run. `-- --recreate` rebuilds the indices, after asking you to confirm with Y or N (`--yes` skips the prompt):
 
    ```bash
    npm run setup-es
@@ -69,10 +72,12 @@ Open http://localhost:3000. Camera access needs HTTPS except on `localhost`. To 
 Other scripts:
 
 ```bash
-npm test        # run unit, route and component tests
-npm run test:coverage   # same, with a coverage report
-npm run build   # production build
-npm start       # serve the production build
+npm test                  # run unit, route and component tests
+npm run test:coverage     # same, with a coverage report
+npm run test:integration  # opt-in tests against a live cluster (see TESTING.md)
+npm run lint              # ESLint
+npm run build             # production build
+npm start                 # serve the production build
 ```
 
 See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
@@ -81,7 +86,7 @@ See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in l
 
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage). 
 
-This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when done using the, for example with a `delete_by_query` on `christmas-lists`, or remove everything with `npm run cleanup-es` (see below).
+This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done, for example with a `delete_by_query` on `christmas-lists`, or remove everything with `npm run cleanup-es` (see below).
 
 ## Cleanup
 
@@ -89,7 +94,7 @@ Delete the `christmas-lists` and `toys` indices and the inference endpoints that
 
 ```bash
 npm run cleanup-es -- --dry-run   # preview what would be deleted
-npm run cleanup-es                # asks you to confirm with Y or N
+npm run cleanup-es                # asks you to confirm with Y or N (y or yes)
 ```
 
 Options: `--yes` skips the prompt (required when not in an interactive terminal), and `--keep-endpoints` deletes only the data. Preconfigured endpoints (IDs starting with `.`) are managed by Elastic and are never deleted.

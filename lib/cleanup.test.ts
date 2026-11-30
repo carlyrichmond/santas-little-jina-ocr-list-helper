@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { splitEndpoints } from './cleanup';
 
 const ocr = { taskType: 'document_extraction', id: 'jina-ocr' };
-const embed = { taskType: 'text_embedding', id: 'santa-embed' };
+const embed = { taskType: 'embedding', id: 'santa-embed' };
 
 describe('splitEndpoints', () => {
   it('deletes custom endpoints', () => {
@@ -17,13 +17,13 @@ describe('splitEndpoints', () => {
   it('skips everything when all endpoints are preconfigured', () => {
     const all = [
       { taskType: 'document_extraction', id: '.jina-reader' },
-      { taskType: 'text_embedding', id: '.jina-embeddings-v5-text-small' },
+      { taskType: 'embedding', id: '.jina-embeddings-v5-text-small' },
     ];
     expect(splitEndpoints(all)).toEqual({ deletable: [], skipped: all });
   });
 
   it('only treats a leading dot as preconfigured', () => {
-    const dotted = { taskType: 'text_embedding', id: 'my.embed' };
+    const dotted = { taskType: 'embedding', id: 'my.embed' };
     expect(splitEndpoints([dotted]).deletable).toEqual([dotted]);
   });
 

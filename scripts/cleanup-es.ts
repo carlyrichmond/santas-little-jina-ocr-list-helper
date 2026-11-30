@@ -21,7 +21,7 @@ const indices = [LISTS_INDEX, TOYS_INDEX];
 // Preconfigured endpoints (leading ".") are managed by Elastic and can't be deleted.
 const { deletable: endpoints, skipped } = splitEndpoints([
   { taskType: 'document_extraction', id: OCR_INFERENCE_ID },
-  { taskType: 'text_embedding', id: EMBED_INFERENCE_ID },
+  { taskType: 'embedding', id: EMBED_INFERENCE_ID },
 ]);
 
 function isNotFound(e: unknown) {

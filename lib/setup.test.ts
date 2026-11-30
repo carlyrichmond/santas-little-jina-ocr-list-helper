@@ -39,7 +39,7 @@ describe('isBlocked', () => {
   });
 
   it('is not blocked by an optional resource failing (the toys index and embedding endpoint)', () => {
-    const optional = [result('inference text_embedding/santa-embed', 'failed'), result('index toys', 'failed')];
+    const optional = [result('inference embedding/santa-embed', 'failed'), result('index toys', 'failed')];
     expect(isBlocked(optional, required)).toBe(false);
   });
 

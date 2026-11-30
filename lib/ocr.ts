@@ -6,38 +6,60 @@ export interface OcrInput {
 }
 
 /**
- * Builds the request body for an OCR inference call. 
- * The input is an image in base64 format. 
- * The output is a JSON object with the appropriate structure for the Elasticsearch inference API.
+ * Builds the request body for a `document_extraction` call. `input` is an array of items, each
+ * holding a `content` object. Images go in as a base64 data URI. Confirmed against a live
+ * `.jina-reader` endpoint: any other shape (e.g. a bare `input` object) is rejected with
+ * "[DocumentExtractionRequest] failed to parse field [input]".
  */
 export function buildOcrBody(input: OcrInput) {
-  return { input: { type: 'image', base64: input.base64 } };
+  return {
+    input: [
+      {
+        content: {
+          type: 'image',
+          format: 'base64',
+          value: `data:${input.contentType};base64,${input.base64}`,
+        },
+      },
+    ],
+  };
 }
 
 export class OcrStreamError extends Error {}
 
-/** Pulls text out of one SSE `data:` payload. Shape is unconfirmed, so be tolerant. */
+/**
+ * Pulls the Markdown out of one SSE `data:` payload. A successful frame looks like
+ * `{"document_extraction":[{"content":"...","format":"markdown","metadata":{...}}]}`, and the
+ * stream ends with `[DONE]`. A frame in any other shape throws, so a change to this technical
+ * preview API shows up as a clear error (logged server-side) instead of an empty transcript.
+ */
 export function extractDelta(payload: string): string {
   if (!payload || payload === '[DONE]') return '';
+
+  let json: unknown;
   try {
-    const json = JSON.parse(payload);
-    // A mid-stream error payload must fail the run, not become an empty transcript.
-    if (json.error) {
-      const detail = typeof json.error === 'string' ? json.error : (json.error.reason ?? json.error.message);
-      throw new OcrStreamError(detail ?? 'OCR stream reported an error');
-    }
-    return (
-      json.delta?.content ??
-      json.choices?.[0]?.delta?.content ??
-      json.content ??
-      json.text ??
-      ''
-    );
-  } catch (e) {
-    if (e instanceof OcrStreamError) throw e;
-    return payload;
+    json = JSON.parse(payload);
+  } catch {
+    throw new OcrStreamError(`Unexpected non-JSON frame from the OCR stream: ${preview(payload)}`);
   }
+
+  const frame = json as { error?: unknown; document_extraction?: unknown } | null;
+  // A mid-stream error payload must fail the run, not become an empty transcript.
+  if (frame && typeof frame === 'object' && 'error' in frame && frame.error) {
+    const error = frame.error as string | { reason?: string; message?: string };
+    const detail = typeof error === 'string' ? error : (error.reason ?? error.message);
+    throw new OcrStreamError(detail ?? 'OCR stream reported an error');
+  }
+  if (!frame || !Array.isArray(frame.document_extraction)) {
+    throw new OcrStreamError(`Unexpected frame shape from the OCR stream: ${preview(payload)}`);
+  }
+  return frame.document_extraction
+    .map((doc: { content?: unknown }) => (typeof doc?.content === 'string' ? doc.content : ''))
+    .filter(Boolean)
+    .join('\n\n');
 }
+
+const preview = (payload: string) => (payload.length > 200 ? `${payload.slice(0, 200)}…` : payload);
 
 /** Splits a streamed SSE body into complete `data:` payloads, carrying partial lines over. */
 export function createSseParser() {
@@ -50,6 +72,8 @@ export function createSseParser() {
       .map((event) =>
         event
           .split(/\r?\n/)
+          // The service can start an event with a BOM; without stripping it a `data:` line would be dropped.
+          .map((line) => line.replace(/^\uFEFF/, ''))
           .filter((line) => line.startsWith('data:'))
           .map((line) => line.slice(5).trim())
           .join('\n'),
