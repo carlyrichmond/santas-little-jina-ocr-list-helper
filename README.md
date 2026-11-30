@@ -43,7 +43,6 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
    | `ES_URL` | Yes | Elasticsearch endpoint, e.g. `https://your-deployment.es.region.cloud.es.io` |
    | `ES_API_KEY` | Yes | Elasticsearch API key (see the privileges above) |
    | `ES_OCR_INFERENCE_ID` | No | `document_extraction` endpoint used for OCR. Defaults to the preconfigured `.jina-reader`. |
-   | `APP_PASSWORD` | No | If set, **every** request to the app must sign in with it (HTTP Basic auth, any username), local ones included. Set it before using a tunnel or another device. Without it the app only answers on localhost. See [Access](#access). |
    | `ES_EMBED_INFERENCE_ID` | No | `embedding` endpoint for toy search. Defaults to `santa-embed`, which `setup-es` creates with `jina-embeddings-v5-omni-nano`. You can instead point it at the preconfigured `.jina-embeddings-v5-omni-nano`. |
 
    The OCR variables only matter once you run the app. Check which endpoints your deployment has with `GET _inference` in Kibana Dev Tools.
@@ -68,7 +67,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 npm run dev
 ```
 
-Open http://localhost:3000. Camera access needs HTTPS except on `localhost`. To try the app on a phone, run `npx next dev --experimental-https` or put a tunnel such as ngrok in front of it, and **set `APP_PASSWORD` first** (see [Access](#access)).
+Open http://localhost:3000. Camera access needs HTTPS except on `localhost`. To try the app on a phone, run `npx next dev --experimental-https` and open it over your own network. The app has no authentication, so don't put it behind a public tunnel such as ngrok (see [Privacy](#privacy)).
 
 Other scripts:
 
@@ -86,19 +85,11 @@ npm start                 # serve the production build
 
 See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
 
-## Access
-
-The app holds photos of children's handwriting and makes paid OCR calls, and it has no accounts, so access is one shared password.
-
-- **`APP_PASSWORD` set:** every request, from anywhere, needs it. Your browser asks for it (any username). This is the real protection. A request can't prove it came from your own machine, because Next.js doesn't expose the connecting address and passes through whatever a client puts in `Host` and `X-Forwarded-*`. So a local request needs the password too.
-- **No password (the default for local development):** the app answers requests that look local and refuses ones that look like they came from another device or a tunnel, with a message to set a password. That is a guard against exposing the app by accident. It is **not** a security boundary, because the headers it reads can be faked. Don't rely on it.
-- The web app manifest and icons stay open, because browsers fetch them without credentials.
-
-The rules are in `lib/access.ts`, and `proxy.ts` applies them to every request.
-
 ## Privacy
 
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.
+
+**There is no authentication.** Anyone who can reach the app can see every list and photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is.
 
 This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done. A list and its photo are one document, so deleting a list, for example with a `delete_by_query` on `christmas-lists`, removes its photo too. Or remove everything with `npm run cleanup-es` (see below).
 

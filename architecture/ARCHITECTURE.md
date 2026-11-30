@@ -71,10 +71,6 @@ C4Container
 
 The request body is `{ input: [{ content: { type: 'image', format: 'base64', value: 'data:<type>;base64,<data>' } }] }`, and each response frame is `{ document_extraction: [{ content, format: 'markdown', metadata }] }`, ending with `[DONE]`. Both are confirmed against a live `.jina-reader` endpoint (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). In testing, the endpoint sent the whole transcript as a single event after about 2 to 3 seconds, so the browser sees one `delta` rather than text arriving token by token. Only short lists were tried.
 
-### Access control
-
-`proxy.ts` runs `lib/gate.ts` on every request except static assets and the manifest. With `APP_PASSWORD` set, every request must sign in with it (HTTP Basic auth). Without a password, requests that look remote are refused, as a guard against exposing the app by accident. That guard reads headers a client can fake, so it is not a security boundary. See the README's Access section for why a request can't prove it is local.
-
 ## Architecture decisions
 
 | ADR | Title | Status |
