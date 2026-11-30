@@ -4,7 +4,7 @@ const lists = vi.hoisted(() => ({
   createList: vi.fn(),
   recentLists: vi.fn(),
   getList: vi.fn(),
-  getListWithImage: vi.fn(),
+  getListImage: vi.fn(),
   updateList: vi.fn(),
 }));
 vi.mock('@/lib/lists', () => lists);
@@ -40,12 +40,10 @@ describe('POST /api/lists', () => {
     const res = await POST(post(valid));
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ id: 'new-id', listUrl: '/lists/new-id' });
-    expect(lists.createList).toHaveBeenCalledWith({
-      child_name: 'Emma',
-      source: 'camera',
-      image_data: 'AAAA',
-      image_content_type: 'image/jpeg',
-    });
+    expect(lists.createList).toHaveBeenCalledWith(
+      { child_name: 'Emma', source: 'camera' },
+      { image_data: 'AAAA', image_content_type: 'image/jpeg' },
+    );
   });
 
   it('rejects a declared Content-Length over the cap before reading the body', async () => {
@@ -115,7 +113,7 @@ describe('PATCH /api/lists/[id]', () => {
 
 describe('GET /api/lists/[id]/image', () => {
   it('serves the image with hardening headers', async () => {
-    lists.getListWithImage.mockResolvedValue({ image_data: 'AAAA', image_content_type: 'image/png' });
+    lists.getListImage.mockResolvedValue({ image_data: 'AAAA', image_content_type: 'image/png' });
     const res = await getImage(new Request('http://t'), ctx());
     expect(res.headers.get('Content-Type')).toBe('image/png');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
@@ -124,15 +122,22 @@ describe('GET /api/lists/[id]/image', () => {
   });
 
   it('serves an unrecognised stored type as an opaque download', async () => {
-    lists.getListWithImage.mockResolvedValue({ image_data: 'AAAA', image_content_type: 'image/svg+xml' });
+    lists.getListImage.mockResolvedValue({ image_data: 'AAAA', image_content_type: 'image/svg+xml' });
     const res = await getImage(new Request('http://t'), ctx());
     expect(res.headers.get('Content-Type')).toBe('application/octet-stream');
   });
 
-  it('returns 404 for a missing list or a list without an image', async () => {
-    lists.getListWithImage.mockResolvedValueOnce(null);
+  it('looks the photo up by the list ID on its own, not through the list', async () => {
+    lists.getListImage.mockResolvedValue({ image_data: 'AAAA', image_content_type: 'image/png' });
+    await getImage(new Request('http://t'), ctx('some-list'));
+    expect(lists.getListImage).toHaveBeenCalledWith('some-list');
+    expect(lists.getList).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 when there is no photo, or the stored photo is empty', async () => {
+    lists.getListImage.mockResolvedValueOnce(null);
     expect((await getImage(new Request('http://t'), ctx())).status).toBe(404);
-    lists.getListWithImage.mockResolvedValueOnce({});
+    lists.getListImage.mockResolvedValueOnce({ image_data: '', image_content_type: 'image/png' });
     expect((await getImage(new Request('http://t'), ctx())).status).toBe(404);
   });
 });

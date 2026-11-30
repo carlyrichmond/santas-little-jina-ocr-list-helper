@@ -33,11 +33,9 @@ export async function POST(request: Request) {
   }
   const { childName, image, source } = parsed.data;
 
-  const id = await createList({
-    child_name: childName,
-    source,
-    image_data: image.base64,
-    image_content_type: image.contentType,
-  });
+  const id = await createList(
+    { child_name: childName, source },
+    { image_data: image.base64, image_content_type: image.contentType },
+  );
   return NextResponse.json({ id, listUrl: `/lists/${id}` }, { status: 201 });
 }

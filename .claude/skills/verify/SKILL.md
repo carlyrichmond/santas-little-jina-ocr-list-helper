@@ -12,7 +12,7 @@ There is no browser test and no mock mode: the OCR path only means something aga
 
 Variables already exported in the shell **win over `.env`** (Node's `--env-file` and Next.js don't override them).
 A stale `ES_URL` or `ES_API_KEY` sends everything to the wrong cluster (symptom: `ENOTFOUND` on an old hostname).
-Check `printenv ES_URL`, or prefix commands with `env -u ES_URL -u ES_API_KEY -u ES_OCR_INFERENCE_ID -u ES_EMBED_INFERENCE_ID -u ES_EXTRACT_INFERENCE_ID`.
+Check `printenv ES_URL`, or prefix commands with `env -u ES_URL -u ES_API_KEY -u ES_OCR_INFERENCE_ID -u ES_EMBED_INFERENCE_ID`.
 Use a shell function for that prefix, not a variable (zsh won't word-split it).
 
 ## App (API surface)
@@ -25,7 +25,9 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
 - Sample fixtures are in `example-lists/` (English and French transcribe well; the Hindi one does not).
 - Worth probing: a blank 1x1 image (clean "No text could be read" failure), three simultaneous OCR requests on one
   list (exactly one runs OCR, the rest return the stored result), unknown id (404), malformed JSON (400).
-- Delete the test lists afterwards: `DELETE <ES_URL>/christmas-lists/_doc/<id>`. Don't touch the user's own lists.
+- A list and its photo are one document in `christmas-lists` (`image_data`, `image_content_type`), but the API never returns the photo with the list. Check the stored document with `GET <ES_URL>/christmas-lists/_doc/<id>`, and the API with `GET /api/lists/<id>` (no photo) and `GET /api/lists/<id>/image` (the photo).
+- Uploads don't wait for an index refresh, so `POST /api/lists` returns in a fraction of a second and the new list works by ID straight away, but the "Recent lists" search (`GET /api/lists`) can lag by a few seconds. Poll it rather than reading it once.
+- Delete the test data afterwards: `DELETE <ES_URL>/christmas-lists/_doc/<id>`. Don't touch the user's own lists.
 
 ## CLI surface
 

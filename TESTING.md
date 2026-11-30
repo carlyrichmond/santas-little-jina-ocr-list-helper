@@ -14,10 +14,10 @@ JinaBells is a demo app. Its value is showing `document_extraction` with jina-oc
 
 | Layer | Where | Runs by default | What it covers |
 |---|---|---|---|
-| Unit | `lib/*.test.ts` | Yes | `lib/ocr.ts` (request body, SSE parsing including the BOM, delta extraction, streaming), `lib/lists.ts` (create, claim, release, update, search), `lib/validation.ts`, `lib/image.ts` (sizing), `lib/es.ts` (client setup, defaults), and the logic extracted from the scripts: `lib/confirm.ts` (Y/N answers), `lib/cleanup.ts` (which endpoints are deletable), `lib/setup.ts` (version check, exit-code rule) and `lib/toys.ts` (sample catalog, bulk results) |
-| Route handler | `tests/api/*.test.ts` | Yes | Every route under `app/api/lists`: size limits, validation, PATCH conflict, image hardening headers, and the OCR route's busy-wait, deadline, abort, empty transcript and error sanitising |
+| Unit | `lib/*.test.ts` | Yes | `lib/ocr.ts` (request body, SSE parsing including the BOM, delta extraction, streaming), `lib/lists.ts` (create with its photo in the same document, the allowlist that keeps the photo out of the API, reading the photo on its own, claim, release, update, search), `lib/validation.ts`, `lib/image.ts` (sizing), `lib/es.ts` (client setup, defaults), and the logic extracted from the scripts: `lib/confirm.ts` (Y/N answers), `lib/cleanup.ts` (which endpoints are deletable), `lib/setup.ts` (version check, exit-code rule) and `lib/toys.ts` (sample catalog, bulk results) |
+| Route handler | `tests/api/*.test.ts` | Yes | Every route under `app/api/lists`: size limits, validation, PATCH conflict, image hardening headers, and the OCR route's busy-wait, deadline, abort, empty transcript, error sanitising, and reading the photo only after winning the claim (missing photo, failed read) |
 | Component | `tests/components/*.test.tsx` | Yes | `StreamingTranscript`, `NewListForm`, `RecentLists`, `CameraCapture`, `CopyLink`, and `prepareImage`, using jsdom, Testing Library, a fake `EventSource` and a stubbed `fetch` |
-| Integration | `tests/integration/*.test.ts` | **No** (opt-in) | OCR against a real cluster, concurrent `claimList`, and `setup-es` idempotency |
+| Integration | `tests/integration/*.test.ts` | **No** (opt-in) | OCR against a real cluster, concurrent `claimList`, a list and its photo being one document that the API returns without the photo, and `setup-es` idempotency |
 
 There is no browser end-to-end test yet. See [Not covered](#not-covered).
 
@@ -44,7 +44,7 @@ These run against a real deployment and write to the `christmas-lists` index, so
 | Test | Needs | Proves |
 |---|---|---|
 | `ocr.integration.test.ts` | `OCR_FIXTURE` pointing to a photo of handwriting | The request body and stream parsing in `lib/ocr.ts` really work. **If this fails, the endpoint's request or response shape has changed (it is a technical preview): fix `buildOcrBody` and `extractDelta`, then update their unit tests.** Skipped when `OCR_FIXTURE` is unset. |
-| `lists.integration.test.ts` | A set-up cluster | Of 5 concurrent `claimList` calls, exactly one wins. Test documents are deleted afterwards. |
+| `lists.integration.test.ts` | A set-up cluster | Of 5 concurrent `claimList` calls, exactly one wins. A list and its photo are one document. The API returns the list without the photo, and serves the photo on its own. Test documents are deleted afterwards. |
 | `setup.integration.test.ts` | A cluster with the OCR endpoint enabled | Two tests. A second `npm run setup-es` creates nothing and fails exactly as the first did, if at all. And `setup-es` exits 0, so the cluster is fully set up. The second test fails, with the script's output, if the OCR endpoint isn't available. |
 
 ## Coverage
@@ -67,7 +67,7 @@ Thresholds in `vitest.config.ts` fail the coverage run if they are not met:
 
 Treat coverage as a way to find untested branches, not as a goal. A percentage says nothing about whether the assertions are any good.
 
-Current results at the time of writing: `lib` 100% lines and 96% branches, `app/api` 100% lines and 95% branches, `components` 99% lines and 92% branches.
+Current results at the time of writing: `lib` 100% lines and 97% branches, `app/api` 100% lines and 95% branches, `components` 99% lines and 92% branches.
 
 ## Conventions
 

@@ -7,7 +7,7 @@ TODO
 
 Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
-> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
+> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The list page shows the original photo above the transcript, so you can check the OCR against it. The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
 
 ## Architecture
 
@@ -43,13 +43,12 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
    | `ES_API_KEY` | Yes | Elasticsearch API key (see the privileges above) |
    | `ES_OCR_INFERENCE_ID` | No | `document_extraction` endpoint used for OCR. Defaults to the preconfigured `.jina-reader`. |
    | `ES_EMBED_INFERENCE_ID` | No | `embedding` endpoint for toy search. Defaults to `santa-embed`, which `setup-es` creates with `jina-embeddings-v5-omni-nano`. You can instead point it at the preconfigured `.jina-embeddings-v5-omni-nano`. |
-   | `ES_EXTRACT_INFERENCE_ID` | No | Reserved for the planned item extraction (a `chat_completion` endpoint). Nothing reads it yet, so leave it blank. |
 
    The OCR variables only matter once you run the app. Check which endpoints your deployment has with `GET _inference` in Kibana Dev Tools.
 
    Variables already exported in your shell take precedence over `.env`, because Node's `--env-file` and Next.js don't override them. If a script or the app talks to the wrong cluster after you change `.env`, check `printenv ES_URL` and `unset` any stale values.
 
-3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run. `-- --recreate` rebuilds the indices, after asking you to confirm with Y or N (`--yes` skips the prompt):
+3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `-- --recreate`. That rebuilds both indices and deletes every list and photo, after asking you to confirm with Y or N (`--yes` skips the prompt):
 
    ```bash
    npm run setup-es
@@ -84,9 +83,9 @@ See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in l
 
 ## Privacy
 
-The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage). 
+The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.
 
-This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done, for example with a `delete_by_query` on `christmas-lists`, or remove everything with `npm run cleanup-es` (see below).
+This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done. A list and its photo are one document, so deleting a list, for example with a `delete_by_query` on `christmas-lists`, removes its photo too. Or remove everything with `npm run cleanup-es` (see below).
 
 ## Cleanup
 

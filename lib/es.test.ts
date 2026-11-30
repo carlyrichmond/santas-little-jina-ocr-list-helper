@@ -28,15 +28,26 @@ describe('get Elasticsearch client', () => {
   });
 });
 
+describe('index names', () => {
+  it('has one index for lists, which also holds the photos, and one for toys', async () => {
+    const es = await import('./es');
+    expect([es.LISTS_INDEX, es.TOYS_INDEX]).toEqual(['christmas-lists', 'toys']);
+    expect(es).not.toHaveProperty('IMAGES_INDEX');
+  });
+});
+
 describe('EIS inference ID defaults', () => {
-  it('uses the preconfigured Jina Reader endpoint and no extraction endpoint by default', async () => {
+  it('uses the preconfigured Jina Reader endpoint and the santa-embed endpoint by default', async () => {
     vi.stubEnv('ES_OCR_INFERENCE_ID', undefined as never);
     vi.stubEnv('ES_EMBED_INFERENCE_ID', undefined as never);
-    vi.stubEnv('ES_EXTRACT_INFERENCE_ID', undefined as never);
     const es = await import('./es');
     expect(es.OCR_INFERENCE_ID).toBe('.jina-reader');
     expect(es.EMBED_INFERENCE_ID).toBe('santa-embed');
-    expect(es.EXTRACT_INFERENCE_ID).toBe('');
+  });
+
+  it('has no extraction endpoint setting: nothing used it, so it was removed', async () => {
+    const es = await import('./es');
+    expect(es).not.toHaveProperty('EXTRACT_INFERENCE_ID');
   });
 
   it('honours overrides', async () => {

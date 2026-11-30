@@ -68,7 +68,7 @@ const info = await client.info();
 console.log(`Connected to ${info.name} (Elasticsearch ${info.version.number})\n`);
 
 console.log('This will delete:');
-console.log(`  • index ${LISTS_INDEX} (all lists, including stored images)`);
+console.log(`  • index ${LISTS_INDEX} (all lists, including stored photos)`);
 console.log(`  • index ${TOYS_INDEX} (the toy catalog)`);
 if (!keepEndpoints) {
   for (const e of endpoints) console.log(`  • inference endpoint ${e.taskType}/${e.id}`);

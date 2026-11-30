@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const lists = vi.hoisted(() => ({ claimList: vi.fn(), releaseList: vi.fn(), updateList: vi.fn() }));
+const lists = vi.hoisted(() => ({
+  claimList: vi.fn(),
+  getListImage: vi.fn(),
+  releaseList: vi.fn(),
+  updateList: vi.fn(),
+}));
 const ocr = vi.hoisted(() => ({ streamOcr: vi.fn() }));
 vi.mock('@/lib/lists', () => lists);
 vi.mock('@/lib/ocr', () => ocr);
@@ -8,9 +13,10 @@ vi.mock('@/lib/ocr', () => ocr);
 import { GET } from '@/app/api/lists/[id]/ocr/route';
 
 const ctx = { params: Promise.resolve({ id: 'abc' }) };
+const photo = { image_data: 'AAAA', image_content_type: 'image/png' };
 const claimed = (extra: object = {}) => ({
   kind: 'claimed' as const,
-  list: { image_data: 'AAAA', image_content_type: 'image/png', ...extra },
+  list: { child_name: 'Emma', status: 'processing', ...extra },
   seqNo: 6,
   primaryTerm: 1,
 });
@@ -36,6 +42,7 @@ function deltas(...parts: string[]) {
 beforeEach(() => {
   Object.values(lists).forEach((fn) => fn.mockReset());
   ocr.streamOcr.mockReset();
+  lists.getListImage.mockResolvedValue(photo);
   lists.updateList.mockResolvedValue(undefined);
   lists.releaseList.mockResolvedValue(undefined);
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -59,10 +66,43 @@ describe('GET /api/lists/[id]/ocr', () => {
   });
 
   it('fails a claimed list that has no image', async () => {
-    lists.claimList.mockResolvedValue(claimed({ image_data: undefined }));
+    lists.claimList.mockResolvedValue(claimed());
+    lists.getListImage.mockResolvedValue(null);
     const res = await GET(new Request('http://t'), ctx);
     expect(res.status).toBe(409);
     expect(lists.updateList).toHaveBeenCalledWith('abc', { status: 'failed', error: 'List has no image' });
+    expect(ocr.streamOcr).not.toHaveBeenCalled();
+  });
+
+  it('only reads the photo once it has claimed the list', async () => {
+    lists.claimList.mockResolvedValueOnce({ kind: 'done', text: '- a bike' });
+    await GET(new Request('http://t'), ctx);
+    expect(lists.getListImage).not.toHaveBeenCalled();
+
+    lists.claimList.mockResolvedValueOnce({ kind: 'not_found' });
+    await GET(new Request('http://t'), ctx);
+    expect(lists.getListImage).not.toHaveBeenCalled();
+  });
+
+  it('fetches the photo by the list ID and sends it to OCR with its content type', async () => {
+    lists.claimList.mockResolvedValue(claimed());
+    lists.getListImage.mockResolvedValue({ image_data: 'QkJC', image_content_type: 'image/webp' });
+    ocr.streamOcr.mockImplementation(deltas('hi'));
+
+    await (await GET(new Request('http://t'), ctx)).text();
+
+    expect(lists.getListImage).toHaveBeenCalledWith('abc');
+    expect(ocr.streamOcr.mock.calls[0][0]).toEqual({ base64: 'QkJC', contentType: 'image/webp' });
+  });
+
+  it('releases the claim and fails the request if the photo cannot be read', async () => {
+    lists.claimList.mockResolvedValue(claimed());
+    lists.getListImage.mockRejectedValue(new Error('es down'));
+
+    await expect(GET(new Request('http://t'), ctx)).rejects.toThrow('es down');
+
+    expect(lists.releaseList).toHaveBeenCalledWith('abc', expect.objectContaining({ seqNo: 6 }));
+    expect(ocr.streamOcr).not.toHaveBeenCalled();
   });
 
   it('streams deltas, then stores the transcript and reports done', async () => {
@@ -208,5 +248,46 @@ describe('GET /api/lists/[id]/ocr', () => {
     expect(lists.claimList.mock.calls.length).toBe(callsAfterAbort);
     expect(ocr.streamOcr).not.toHaveBeenCalled();
     expect(lists.releaseList).not.toHaveBeenCalled();
+  });
+
+  it('reads the photo after taking over from another request it was waiting on', async () => {
+    vi.useFakeTimers();
+    lists.claimList.mockResolvedValueOnce({ kind: 'busy' }).mockResolvedValueOnce(claimed());
+    ocr.streamOcr.mockImplementation(deltas('hi'));
+
+    const res = await GET(new Request('http://t'), ctx);
+    expect(lists.getListImage).not.toHaveBeenCalled(); // still waiting, so no photo read yet
+    const body = res.text();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect(events(await body).at(-1)).toEqual(['done', { text: 'hi' }]);
+    expect(lists.getListImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the list over SSE if the photo is missing once we take over', async () => {
+    vi.useFakeTimers();
+    lists.claimList.mockResolvedValueOnce({ kind: 'busy' }).mockResolvedValueOnce(claimed());
+    lists.getListImage.mockResolvedValue(null);
+
+    const res = await GET(new Request('http://t'), ctx);
+    const body = res.text();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect(events(await body)).toEqual([['error', { error: 'List has no image' }]]);
+    expect(lists.updateList).toHaveBeenCalledWith('abc', { status: 'failed', error: 'List has no image' });
+    expect(ocr.streamOcr).not.toHaveBeenCalled();
+  });
+
+  it('releases the claim if reading the photo throws after taking over', async () => {
+    vi.useFakeTimers();
+    lists.claimList.mockResolvedValueOnce({ kind: 'busy' }).mockResolvedValueOnce(claimed());
+    lists.getListImage.mockRejectedValue(new Error('es down'));
+
+    const res = await GET(new Request('http://t'), ctx);
+    const body = res.text();
+    await vi.advanceTimersByTimeAsync(1_500);
+
+    expect(events(await body)[0][0]).toBe('error');
+    expect(lists.releaseList).toHaveBeenCalledWith('abc', expect.objectContaining({ seqNo: 6 }));
   });
 });

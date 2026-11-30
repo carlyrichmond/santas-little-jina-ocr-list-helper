@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { claimList, releaseList, updateList, type Claim } from '@/lib/lists';
+import { claimList, getListImage, releaseList, updateList, type Claim, type ListImage } from '@/lib/lists';
 import { streamOcr } from '@/lib/ocr';
 
 export const runtime = 'nodejs';
@@ -12,8 +12,25 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Shown to clients and stored on the doc; the real cause only goes to the server log.
 const GENERIC_ERROR = 'Could not read the list. Please try again.';
 const NO_TEXT_ERROR = 'No text could be read from that image. Try a clearer photo.';
+const NO_IMAGE_ERROR = 'List has no image';
 
 class NoTextError extends Error {}
+
+type Claimed = Extract<Claim, { kind: 'claimed' }>;
+
+/**
+ * Fetches the photo for a list we have just claimed. The photo is about 1 MB, so it is only read once we
+ * know we are the request that will run OCR. If the read throws, the claim is released so
+ * the list isn't stuck in `processing` until it goes stale.
+ */
+async function loadImage(id: string, claim: Claimed): Promise<ListImage | null> {
+  try {
+    return await getListImage(id);
+  } catch (e) {
+    await releaseList(id, claim).catch(() => {});
+    throw e;
+  }
+}
 
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -27,9 +44,13 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     return new Response(encoder.encode(sse('done', { text: claim.text })), { headers });
   }
 
-  if (claim.kind === 'claimed' && !claim.list.image_data) {
-    await updateList(id, { status: 'failed', error: 'List has no image' });
-    return NextResponse.json({ error: 'List has no image' }, { status: 409 });
+  let image: ListImage | null = null;
+  if (claim.kind === 'claimed') {
+    image = await loadImage(id, claim);
+    if (!image) {
+      await updateList(id, { status: 'failed', error: NO_IMAGE_ERROR });
+      return NextResponse.json({ error: NO_IMAGE_ERROR }, { status: 409 });
+    }
   }
 
   const deadline = Date.now() + (maxDuration - 10) * 1000;
@@ -62,7 +83,14 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
           send('done', { text: claim.text });
           return;
         }
-        await runOcr(id, claim, abort.signal, send, () => closed);
+        // We may only have become the claimer after waiting for another request, so the photo may not be loaded yet.
+        image ??= await loadImage(id, claim);
+        if (!image) {
+          await updateList(id, { status: 'failed', error: NO_IMAGE_ERROR }).catch(() => {});
+          send('error', { error: NO_IMAGE_ERROR });
+          return;
+        }
+        await runOcr(id, claim, image, abort.signal, send, () => closed);
       } catch (e) {
         console.error(`OCR stream for list ${id} failed`, e);
         send('error', { error: GENERIC_ERROR });
@@ -77,15 +105,15 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
 async function runOcr(
   id: string,
-  claim: Extract<Claim, { kind: 'claimed' }>,
+  claim: Claimed,
+  image: ListImage,
   signal: AbortSignal,
   send: (event: string, data: unknown) => void,
   isClosed: () => boolean,
 ) {
-  const input = {
-    base64: claim.list.image_data as string,
-    contentType: claim.list.image_content_type ?? 'image/jpeg',
-  };
+  // The type says it is always set, but a hand-edited or older document might not have it: assume JPEG,
+  // which is what the browser always re-encodes to.
+  const input = { base64: image.image_data, contentType: image.image_content_type ?? 'image/jpeg' };
   let text = '';
   try {
     for await (const delta of streamOcr(input, signal)) {

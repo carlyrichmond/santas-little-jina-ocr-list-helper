@@ -112,7 +112,9 @@ const listsMappings = {
   properties: {
     child_name: { type: 'keyword' },
     source: { type: 'keyword' }, // camera | upload
-    image_data: { type: 'binary' }, // base64 JPEG, never searched
+    // The photo is part of the list document (ADR-001, as amended). Never searched, so not indexed, and the
+    // API never returns it with the list: it is read on its own for OCR and for the image route.
+    image_data: { type: 'binary' }, // base64 image, as uploaded (JPEG, PNG or WebP)
     image_content_type: { type: 'keyword', index: false },
     ocr_markdown: { type: 'text' },
     status: { type: 'keyword' }, // pending | processing | done | failed
