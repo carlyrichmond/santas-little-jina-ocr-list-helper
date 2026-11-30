@@ -29,6 +29,7 @@ npm run test:watch        # watch mode
 npm run test:coverage     # same tests plus a coverage report
 npm run test:integration  # live-cluster tests (see below)
 npm run lint
+npm run typecheck         # use this, not `npx tsc`: that runs TypeScript 6 because of the lint shim in eslint.config.mjs
 ```
 
 The default suite needs no Elasticsearch. Integration tests skip themselves unless you opt in, so `npm test` is safe in CI.

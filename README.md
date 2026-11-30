@@ -75,6 +75,7 @@ npm test                  # run unit, route and component tests
 npm run test:coverage     # same, with a coverage report
 npm run test:integration  # opt-in tests against a live cluster (see TESTING.md)
 npm run lint              # ESLint
+npm run typecheck         # TypeScript 7 type check (use this, not `npx tsc`, which runs TypeScript 6)
 npm run build             # production build
 npm start                 # serve the production build
 ```
