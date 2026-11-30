@@ -29,6 +29,19 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
 - Uploads don't wait for an index refresh, so `POST /api/lists` returns in a fraction of a second and the new list works by ID straight away, but the "Recent lists" search (`GET /api/lists`) can lag by a few seconds. Poll it rather than reading it once.
 - Delete the test data afterwards: `DELETE <ES_URL>/christmas-lists/_doc/<id>`. Don't touch the user's own lists.
 
+## Access gate (`proxy.ts`)
+
+- With `APP_PASSWORD` set in the server's environment, every request needs `-u anyone:<password>`. Read it from `.env`
+  without printing it: `-u "u:$(grep '^APP_PASSWORD=' .env | cut -d= -f2-)"`. A blank value means no password.
+- Without a password, local requests pass and anything that looks remote gets a 503. To test as a "remote" client,
+  add `-H 'X-Forwarded-For: 203.0.113.9' -H 'X-Forwarded-Host: abc.ngrok.app'`, or call the machine's LAN address.
+- **Next.js adds `x-forwarded-for: ::1` and `x-forwarded-host: localhost:3000` to every request itself**, and never shows the
+  real connecting address. A client can fake `Host` and `X-Forwarded-For`. That is why the rules in `lib/access.ts` need the
+  password for every request when one is set. Don't write a check that treats those headers as proof of anything.
+- To exercise it on a real server without touching the user's dev server, copy the project to a scratch folder, symlink
+  `node_modules`, and use `next build --webpack` then `next start -p <port>`. Turbopack can't follow a symlinked
+  `node_modules`, and two servers can't share one project folder.
+
 ## CLI surface
 
 - `npm run setup-es` is idempotent and safe. To exercise endpoint creation without touching the real endpoint, run it with
