@@ -1,5 +1,4 @@
 import { createInterface } from 'node:readline/promises';
-import { errors } from '@elastic/elasticsearch';
 import {
   EMBED_INFERENCE_ID,
   getClient,
@@ -9,6 +8,7 @@ import {
 } from '../lib/es';
 import { splitEndpoints } from '../lib/cleanup';
 import { isConfirmed } from '../lib/confirm';
+import { errorMessage, isNotFound } from '../lib/es-errors';
 
 const client = getClient();
 const args = new Set(process.argv.slice(2));
@@ -23,18 +23,6 @@ const { deletable: endpoints, skipped } = splitEndpoints([
   { taskType: 'document_extraction', id: OCR_INFERENCE_ID },
   { taskType: 'embedding', id: EMBED_INFERENCE_ID },
 ]);
-
-function isNotFound(e: unknown) {
-  return e instanceof errors.ResponseError && e.statusCode === 404;
-}
-
-function message(e: unknown) {
-  if (e instanceof errors.ResponseError) {
-    const error = (e.meta.body as { error?: { reason?: string; caused_by?: { reason?: string } } })?.error;
-    return error?.caused_by?.reason ?? error?.reason ?? e.message;
-  }
-  return e instanceof Error ? e.message : String(e);
-}
 
 async function confirm(): Promise<boolean> {
   if (assumeYes) return true;
@@ -59,7 +47,7 @@ async function run(label: string, action: () => Promise<unknown>) {
       console.log(`✓ ${label} — already gone`);
     } else {
       failed = true;
-      console.log(`✗ ${label} — ${message(e)}`);
+      console.log(`✗ ${label} — ${errorMessage(e)}`);
     }
   }
 }

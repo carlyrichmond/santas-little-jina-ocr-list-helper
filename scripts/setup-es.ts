@@ -1,5 +1,4 @@
 import { createInterface } from 'node:readline/promises';
-import { errors } from '@elastic/elasticsearch';
 import {
   EMBED_INFERENCE_ID,
   getClient,
@@ -8,6 +7,7 @@ import {
   TOYS_INDEX,
 } from '../lib/es';
 import { isConfirmed } from '../lib/confirm';
+import { errorMessage, isNotFound } from '../lib/es-errors';
 import { isBlocked, isOldVersion, type SetupResult, type Status } from '../lib/setup';
 
 const results: SetupResult[] = [];
@@ -38,18 +38,6 @@ const EMBED_ENDPOINT_CONFIG = {
   service: 'elastic',
   service_settings: { model_id: 'jina-embeddings-v5-omni-nano' },
 };
-
-function isNotFound(e: unknown) {
-  return e instanceof errors.ResponseError && e.statusCode === 404;
-}
-
-function message(e: unknown) {
-  if (e instanceof errors.ResponseError) {
-    const error = (e.meta.body as { error?: { reason?: string; caused_by?: { reason?: string } } })?.error;
-    return error?.caused_by?.reason ?? error?.reason ?? e.message;
-  }
-  return e instanceof Error ? e.message : String(e);
-}
 
 async function endpointExists(taskType: string, id: string) {
   try {
@@ -84,7 +72,7 @@ async function ensureEndpoint(taskType: string, id: string, config: object): Pro
     record(name, 'created');
     return true;
   } catch (e) {
-    record(name, 'failed', message(e));
+    record(name, 'failed', errorMessage(e));
     return false;
   }
 }
@@ -102,7 +90,7 @@ async function ensureIndex(index: string, mappings: object): Promise<boolean> {
     record(name, 'created');
     return true;
   } catch (e) {
-    record(name, 'failed', message(e));
+    record(name, 'failed', errorMessage(e));
     return false;
   }
 }
@@ -180,7 +168,7 @@ async function main() {
     const old = isOldVersion(version, info.version.build_flavor);
     record(`connected to ${info.name}`, old ? 'skipped' : 'ok', `Elasticsearch ${version}${old ? ' (9.6+ recommended for document_extraction)' : ''}`);
   } catch (e) {
-    record('connection', 'failed', message(e));
+    record('connection', 'failed', errorMessage(e));
     return;
   }
 

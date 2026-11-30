@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { errors } from '@elastic/elasticsearch';
 import { getClient, LISTS_INDEX } from './es';
+import { isNotFound } from './es-errors';
 
 export type ListStatus = 'pending' | 'processing' | 'done' | 'failed';
 
@@ -173,8 +174,4 @@ export async function recentLists(n = 10): Promise<(ListDoc & { id: string })[]>
     _source_includes: LIST_FIELDS,
   });
   return res.hits.hits.map((hit) => ({ id: hit._id as string, ...(hit._source as ListDoc) }));
-}
-
-function isNotFound(e: unknown) {
-  return typeof e === 'object' && e !== null && (e as { statusCode?: number }).statusCode === 404;
 }
