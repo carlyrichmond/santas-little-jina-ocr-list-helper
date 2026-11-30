@@ -15,7 +15,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 
 ## Prerequisites
 
-- Node.js 20 or later (developed on Node 24) and npm
+- Node.js 22.13 or later (developed on Node 24; `.nvmrc` pins 24) and npm. Node 20 is not supported because `@elastic/elasticsearch` needs Node 22, and Node 25 is excluded by Vitest. `npm install` refuses to run on an unsupported version.
 - Elasticsearch 9.6+ or Elastic Cloud Serverless with EIS enabled. `document_extraction` is a technical preview, and Elastic's announcement says it is available with Enterprise subscriptions. If `GET _inference/document_extraction/.jina-reader` returns a 404, or creating your own endpoint fails with `403 Not authorized to use this model`, it isn't enabled for your organisation yet.
 - An Elasticsearch API key. The running app needs:
   - read and write access to the `christmas-lists` index
