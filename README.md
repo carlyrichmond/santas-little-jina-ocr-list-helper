@@ -89,10 +89,16 @@ See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in l
 
 `example-lists/` has eight handwritten Christmas lists to try the OCR on, in six languages.
 
-| Files                                                                                          | Languages                                                | Source                                                               |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
-| `aarav-hi.png`, `emily-en.png`, `ines-pt.png`, `lea-fr.png`, `matteo-it.png`, `pablo-es.png` | Hindi, English, Portuguese, French, Italian, Spanish     | Generated with help from Claude                                      |
-| `luna-fr.png`, `rafael-fr.png`                                                                 | French                                                   | Photographs of real children's letters, from the news articles below |
+| File            | Language   | Source                                                                   |
+| --------------- | ---------- | ------------------------------------------------------------------------ |
+| `aarav-hi.png`  | Hindi      | Generated with help from Claude                                          |
+| `emily-en.png`  | English    | Generated with help from Claude                                          |
+| `ines-pt.png`   | Portuguese | Generated with help from Claude                                          |
+| `lea-fr.png`    | French     | Generated with help from Claude                                          |
+| `matteo-it.png` | Italian    | Generated with help from Claude                                          |
+| `pablo-es.png`  | Spanish    | Generated with help from Claude                                          |
+| `luna-fr.png`   | French     | Photograph of a real child's letter, from one of the news articles below |
+| `rafael-fr.png` | French     | Photograph of a real child's letter, from one of the news articles below |
 
 The two photographs are included only to show OCR working on real handwriting. They come from these articles, and remain the property of their original authors and publishers. If you are the owner of one and want it removed, please open an issue on this repository.
 
