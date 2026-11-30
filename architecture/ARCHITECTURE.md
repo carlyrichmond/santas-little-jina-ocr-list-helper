@@ -77,3 +77,4 @@ The request body is `{ input: [{ content: { type: 'image', format: 'base64', val
 |---|---|---|
 | [ADR-001](adr-001-thin-backend-over-elasticsearch.md) | Keep Next.js as a thin backend over Elasticsearch | Accepted. The image split it also proposed was implemented, then reversed |
 | [ADR-002](adr-002-semantic-text-vs-image-embeddings.md) | Make lists searchable with `semantic_text` on the OCR transcript and a separate lexical field | Proposed |
+| [ADR-003](adr-003-no-authentication-for-a-demo.md) | No authentication or password gate, because this is a demo that is not intended for production | Accepted |

@@ -89,7 +89,7 @@ See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in l
 
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.
 
-**There is no authentication.** Anyone who can reach the app can see every list and photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is.
+**There is no authentication.** Anyone who can reach the app can see every list and photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is. This is a deliberate choice for a demo that isn't meant for production: see [ADR-003](architecture/adr-003-no-authentication-for-a-demo.md).
 
 This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done. A list and its photo are one document, so deleting a list, for example with a `delete_by_query` on `christmas-lists`, removes its photo too. Or remove everything with `npm run cleanup-es` (see below).
 

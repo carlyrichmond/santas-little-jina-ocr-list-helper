@@ -1,0 +1,105 @@
+# ADR-003: No authentication or password gate, because this is a demo that is not intended for production
+
+[Back to the architecture overview](ARCHITECTURE.md)
+
+**Status:** Accepted
+**Date:** 2026-11-30
+**Deciders:** Carly Richmond
+
+## Context
+
+JinaBells is a demo app for talks and articles. It is meant to be cloned, run on a laptop against an Elastic deployment you control, and read. It is not a product, and nothing about it is intended to run in production.
+
+It has no authentication, so anyone who can reach it can:
+
+- list every list ID and child name (`GET /api/lists`) and fetch any list;
+- fetch any photo of a child's handwriting (`GET /api/lists/{id}/image`);
+- upload a photo and start a paid OCR call (`POST /api/lists`, `GET /api/lists/{id}/ocr`).
+
+This was recorded as a finding in [ADR-001](adr-001-thin-backend-over-elasticsearch.md) ("Enumerable private data"), and a tech-debt review of 2026-11-30 scored it the highest risk of any item (5 out of 5). That review also noted that the README used to suggest putting a public tunnel such as ngrok in front of the app, which would expose those capabilities to the internet.
+
+An optional shared-password gate was built to address it, and then removed. This ADR records why the decision is to have no gate at all.
+
+## Decision
+
+**The app has no authentication and no password gate.** It is a simple demo, and it is not intended for production use.
+
+Instead of a gate, the risk is handled by saying so plainly and by keeping the setup disposable:
+
+- The README states that there is no authentication, that the app must only be run on localhost or a network you trust, and that it must not be exposed with a tunnel or deployed as it is.
+- The README lists the API-key privileges the app needs, suggests a separate key for the setup scripts, and tells people to delete their lists when they are done, with `npm run cleanup-es` to remove every list and photo. `TESTING.md` advises a throwaway deployment for the live-cluster tests.
+
+## Options considered
+
+### Option A: No authentication, with a clear warning (chosen)
+
+| Dimension | Assessment |
+|-----------|------------|
+| Complexity | None: nothing to build, test or explain |
+| Cost | None |
+| Protection | None beyond keeping the app on a machine you control |
+| Fit for a demo | High: readers can run it with no setup beyond Elasticsearch |
+
+**Pros:** The demo stays easy to read and reproduce, and the code teaches what it is meant to teach (Elasticsearch as the store and the inference gateway) without an unrelated security layer. A security feature that looks complete in a demo risks being copied into something real as if it were enough.
+**Cons:** Anyone who can reach the app can see everything and spend money. The only protection is that people follow the warning.
+
+### Option B: A shared password for the whole app (built, then removed)
+
+An optional `APP_PASSWORD` was checked by `proxy.ts` on every request, using HTTP Basic auth and a constant-time comparison. It was implemented in commit `4f02b94`, verified against a real production build, and removed in `d02ef95`.
+
+**Pros:** With a password set, every request, including the photo route and the paid OCR route, needed it. That is real protection for the tunnel case.
+**Cons:** More code and more documentation than the demo is about, one more thing to configure, and a security feature that is only as good as the single shared secret behind it. It also taught a lesson that made the simplest version unsafe (see below).
+
+### Option C: Real authentication (accounts, sessions or SSO)
+
+Rejected. It would be most of a second application, with user storage, sessions or an identity provider, per-user access to lists and photos, and rate limiting. That is far outside the purpose of the demo. It is also what a real deployment would need, so it belongs to the product this is not.
+
+### Option D: Rely on the network, not the app
+
+Bind the dev server to localhost only (`next dev -H 127.0.0.1`), or put the app behind something that authenticates for it, such as a private network or an identity-aware proxy. This is what a real deployment should do, and the README's "only on localhost or a network you trust" is this option stated as advice. It isn't enforced by the app, so it cannot be a substitute for the warning.
+
+## What building the gate showed
+
+These findings were recorded in ADR-001's change log, and are repeated here because they decide whether a "light" gate is worth having:
+
+- **Headers can't prove a request is local.** Next.js adds `x-forwarded-for: ::1` and `x-forwarded-host` to every request itself, never exposes the connecting address, and passes a client's `Host` and `X-Forwarded-For` through untouched. Over a LAN address with a faked `Host: localhost` and `X-Forwarded-For: ::1`, the server saw only the fake values. A rule such as "local requests skip the password" can therefore be faked, and a first version that treated forwarding headers as "remote" blocked every request, including the developer's own.
+- **Only a password on every request is real protection.** Anything lighter is a guard against mistakes, not a boundary. A guard that looks like security in a demo is worse than a clear statement that there is none.
+
+## Trade-off analysis
+
+The demo is meant to be run with sample lists, and the money at stake is a few paid OCR calls on an Elastic deployment the person controls. Neither justifies code that would have to be maintained and explained alongside the code the demo is actually about.
+
+The risk is real only if someone ignores the warning and exposes the app, or runs it with real photos of real children on a network they share. A password would not make either of those safe, because it adds nothing about where the photos are stored, who can read the Elasticsearch index, or how long they are kept. The honest mitigation is to say what the demo is, and that is what this decision does.
+
+## Consequences
+
+- **Easier:** nothing to configure, explain or keep working. The README, setup and tests stay focused on OCR and Elasticsearch.
+- **Harder:** nothing in the app stops misuse. Someone who exposes it, or uses real photos of children with it, takes on the risk with no safety net.
+- **Accepted risks:** listing and fetching every list and photo, enumerating IDs, uploading arbitrary images (limited to JPEG, PNG and WebP, and 8 MB of image data), and triggering paid OCR calls with no rate limit.
+- **Stays in place:** the API key never reaches the browser, the list API never returns the photo bytes (the photo has its own route), the image route serves only an allowlist of image types with `nosniff` and a sandboxing CSP, and `npm run cleanup-es` removes every list and photo.
+
+## Open question: where the sample images came from
+
+`example-lists/` ships eight images. Some, such as `luna-fr` and `rafael-fr`, look like photographs of real handwritten letters and carry first names, and they were committed in `976edaa` and pushed. The repository does not record where they came from or whether their use was agreed. That is a separate question from authentication, and it matters more once the repository is shared or public, because the same concern applies to them as to any photo of a child's handwriting. See action item 4.
+
+## Revisit this decision if
+
+- the app is deployed anywhere beyond a developer's own machine or a network they trust;
+- it is shared with other people, or used in a workshop where attendees upload their own photos;
+- it handles real photos of real children whose use has not been agreed;
+- it gains features that cost money per use, or that act on a person's behalf.
+
+If that happens, don't restore the password gate and stop. Treat it as the start of real authentication (Option C) or a network-level control (Option D). The gate's history in `4f02b94` and `d02ef95` is useful for the tests and the header findings above.
+
+## Action items
+
+1. [x] Remove the password gate: `proxy.ts`, `lib/access.ts`, `lib/gate.ts`, their tests and the `APP_PASSWORD` setting (commit `d02ef95`).
+2. [x] State in the README that there is no authentication, that the app is for localhost or a trusted network only, and that it must not be exposed with a tunnel or deployed as it is.
+3. [x] Record the decision, and the finding it closes, in [ADR-001](adr-001-thin-backend-over-elasticsearch.md).
+4. [ ] Confirm where the images in `example-lists/` came from and whether their use was agreed, and record it (for example in a README in that folder), or replace them with images that are clearly free to share.
+
+## Change log
+
+| Date | Change | Status after |
+|---|---|---|
+| 2026-11-30 | ADR written and accepted. Decision: no authentication or password gate, because this is a demo that is not intended for production. | Accepted |
