@@ -1,11 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import {
-  EMBED_INFERENCE_ID,
-  getClient,
-  LISTS_INDEX,
-  OCR_INFERENCE_ID,
-  TOYS_INDEX,
-} from '../lib/es';
+import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID, TOYS_INDEX } from '../lib/es';
 import { isConfirmed } from '../lib/confirm';
 import { errorMessage, isNotFound } from '../lib/es-errors';
 import { isBlocked, isOldVersion, type SetupResult, type Status } from '../lib/setup';
@@ -152,7 +146,9 @@ async function confirmRecreate(): Promise<boolean> {
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question(`--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `);
+  const answer = await rl.question(
+    `--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `,
+  );
   rl.close();
   return isConfirmed(answer);
 }
@@ -166,7 +162,11 @@ async function main() {
     const info = await client.info();
     const version = info.version.number;
     const old = isOldVersion(version, info.version.build_flavor);
-    record(`connected to ${info.name}`, old ? 'skipped' : 'ok', `Elasticsearch ${version}${old ? ' (9.6+ recommended for document_extraction)' : ''}`);
+    record(
+      `connected to ${info.name}`,
+      old ? 'skipped' : 'ok',
+      `Elasticsearch ${version}${old ? ' (9.6+ recommended for document_extraction)' : ''}`,
+    );
   } catch (e) {
     record('connection', 'failed', errorMessage(e));
     return;

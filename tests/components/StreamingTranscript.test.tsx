@@ -19,7 +19,11 @@ class FakeEventSource {
     this.closed = true;
   }
   emit(type: string, data?: unknown) {
-    act(() => this.listeners.get(type)?.(new MessageEvent(type, { data: data === undefined ? undefined : JSON.stringify(data) })));
+    act(() =>
+      this.listeners.get(type)?.(
+        new MessageEvent(type, { data: data === undefined ? undefined : JSON.stringify(data) }),
+      ),
+    );
   }
 }
 const source = () => FakeEventSource.instances.at(-1)!;

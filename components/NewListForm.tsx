@@ -1,15 +1,15 @@
-"use client";
+'use client';
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { prepareImage, type PreparedImage } from "@/lib/image";
-import CameraCapture from "./CameraCapture";
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { prepareImage, type PreparedImage } from '@/lib/image';
+import CameraCapture from './CameraCapture';
 
-type Mode = "camera" | "upload";
+type Mode = 'camera' | 'upload';
 
 export default function NewListForm() {
   const router = useRouter();
-  const [childName, setChildName] = useState("");
+  const [childName, setChildName] = useState('');
   const [mode, setMode] = useState<Mode | null>(null);
   const [image, setImage] = useState<PreparedImage | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,11 +20,7 @@ export default function NewListForm() {
     try {
       setImage(await prepareImage(blob));
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Something went wrong reading that image",
-      );
+      setError(e instanceof Error ? e.message : 'Something went wrong reading that image');
     }
   }
 
@@ -34,28 +30,28 @@ export default function NewListForm() {
     setError(null);
   }
 
-  const ready = childName.trim() !== "" && image !== null;
+  const ready = childName.trim() !== '' && image !== null;
 
   async function submit() {
     if (!image) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/lists", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const res = await fetch('/api/lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           childName,
           image: { base64: image.base64, contentType: image.contentType },
-          source: mode ?? "upload",
+          source: mode ?? 'upload',
         }),
       });
       // A proxy or crash can return a non-JSON error page.
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error ?? "Could not save the list");
+      if (!res.ok) throw new Error(body.error ?? 'Could not save the list');
       router.push(body.listUrl);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the list");
+      setError(e instanceof Error ? e.message : 'Could not save the list');
       setBusy(false);
     }
   }
@@ -78,32 +74,24 @@ export default function NewListForm() {
 
         {!image && mode === null && (
           <div className="stack">
-            <button type="button" onClick={() => setMode("camera")}>
+            <button type="button" onClick={() => setMode('camera')}>
               📷 Take photo
             </button>
-            <button type="button" onClick={() => setMode("upload")}>
+            <button type="button" onClick={() => setMode('upload')}>
               ⬆ Upload scan
             </button>
           </div>
         )}
 
-        {!image && mode === "camera" && <CameraCapture onCapture={onPicked} />}
+        {!image && mode === 'camera' && <CameraCapture onCapture={onPicked} />}
 
-        {!image && mode === "upload" && (
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => e.target.files?.[0] && onPicked(e.target.files[0])}
-          />
+        {!image && mode === 'upload' && (
+          <input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && onPicked(e.target.files[0])} />
         )}
 
         {image && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            className="preview"
-            src={image.previewUrl}
-            alt="Preview of the captured list"
-          />
+          <img className="preview" src={image.previewUrl} alt="Preview of the captured list" />
         )}
 
         {error && (
@@ -115,16 +103,11 @@ export default function NewListForm() {
         <div className="row">
           {mode !== null && (
             <button type="button" onClick={reset} disabled={busy}>
-              {image ? "Retake" : "Back"}
+              {image ? 'Retake' : 'Back'}
             </button>
           )}
-          <button
-            type="button"
-            className="primary"
-            onClick={submit}
-            disabled={!ready || busy}
-            >
-            {busy ? "Saving…" : "Read the list"}
+          <button type="button" className="primary" onClick={submit} disabled={!ready || busy}>
+            {busy ? 'Saving…' : 'Read the list'}
           </button>
         </div>
       </div>

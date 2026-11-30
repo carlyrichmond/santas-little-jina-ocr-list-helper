@@ -79,9 +79,7 @@ describe('CameraCapture: live camera', () => {
     const drawImage = vi.fn();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as never);
     const blob = new Blob(['jpg'], { type: 'image/jpeg' });
-    const toBlob = vi
-      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
-      .mockImplementation((cb) => cb(blob));
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => cb(blob));
 
     fireEvent.click(screen.getByRole('button', { name: /Capture/ }));
 

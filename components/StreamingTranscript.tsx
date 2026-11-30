@@ -75,10 +75,24 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
       {editing ? (
         <>
           <textarea rows={12} value={draft} onChange={(e) => setDraft(e.target.value)} />
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="row">
-            <button type="button" onClick={() => { setError(null); setEditing(false); }}>Cancel</button>
-            <button type="button" className="primary" onClick={save}>Save</button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setEditing(false);
+              }}
+            >
+              Cancel
+            </button>
+            <button type="button" className="primary" onClick={save}>
+              Save
+            </button>
           </div>
         </>
       ) : (
@@ -86,13 +100,27 @@ export default function StreamingTranscript({ id, initialText, initialStatus }: 
           <div className={`card transcript${status === 'processing' ? ' cursor' : ''}`} aria-live="polite">
             {text || (status === 'processing' ? 'Reading the list…' : '')}
           </div>
-          {error && <p className="error" role="alert">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <div className="row">
             {status === 'done' && (
-              <button type="button" onClick={() => { setDraft(text); setEditing(true); }}>Edit text</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(text);
+                  setEditing(true);
+                }}
+              >
+                Edit text
+              </button>
             )}
             {status === 'failed' && (
-              <button type="button" className="primary" onClick={retry}>Retry</button>
+              <button type="button" className="primary" onClick={retry}>
+                Retry
+              </button>
             )}
           </div>
         </>

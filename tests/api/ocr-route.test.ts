@@ -166,7 +166,9 @@ describe('GET /api/lists/[id]/ocr', () => {
     await vi.waitFor(() => expect(ocr.streamOcr).toHaveBeenCalled());
     ac.abort();
 
-    await vi.waitFor(() => expect(lists.releaseList).toHaveBeenCalledWith('abc', expect.objectContaining({ seqNo: 6 })));
+    await vi.waitFor(() =>
+      expect(lists.releaseList).toHaveBeenCalledWith('abc', expect.objectContaining({ seqNo: 6 })),
+    );
     expect(lists.updateList).not.toHaveBeenCalledWith('abc', expect.objectContaining({ status: 'failed' }));
   });
 

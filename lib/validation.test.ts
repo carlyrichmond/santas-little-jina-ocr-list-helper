@@ -10,12 +10,16 @@ describe('CreateListBody', () => {
 
   it('rejects a missing image, non-image content types and empty names', () => {
     expect(CreateListBody.safeParse({ childName: 'Emma' }).success).toBe(false);
-    expect(CreateListBody.safeParse({ childName: 'Emma', image: { ...image, contentType: 'text/html' } }).success).toBe(false);
+    expect(CreateListBody.safeParse({ childName: 'Emma', image: { ...image, contentType: 'text/html' } }).success).toBe(
+      false,
+    );
     expect(CreateListBody.safeParse({ childName: ' ', image }).success).toBe(false);
   });
 
   it('rejects script-capable image types such as SVG', () => {
-    expect(CreateListBody.safeParse({ childName: 'Emma', image: { ...image, contentType: 'image/svg+xml' } }).success).toBe(false);
+    expect(
+      CreateListBody.safeParse({ childName: 'Emma', image: { ...image, contentType: 'image/svg+xml' } }).success,
+    ).toBe(false);
   });
 
   it('defaults source to upload and accepts camera', () => {

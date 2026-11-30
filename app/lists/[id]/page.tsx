@@ -13,7 +13,9 @@ export default async function ListPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <p><Link href="/">← New list</Link></p>
+      <p>
+        <Link href="/">← New list</Link>
+      </p>
       <h1>{list.child_name}&apos;s list</h1>
 
       <div className="stack">

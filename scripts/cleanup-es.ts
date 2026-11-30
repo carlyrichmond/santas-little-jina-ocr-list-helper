@@ -1,11 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import {
-  EMBED_INFERENCE_ID,
-  getClient,
-  LISTS_INDEX,
-  OCR_INFERENCE_ID,
-  TOYS_INDEX,
-} from '../lib/es';
+import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID, TOYS_INDEX } from '../lib/es';
 import { splitEndpoints } from '../lib/cleanup';
 import { isConfirmed } from '../lib/confirm';
 import { errorMessage, isNotFound } from '../lib/es-errors';

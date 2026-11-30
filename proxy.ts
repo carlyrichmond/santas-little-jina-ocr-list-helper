@@ -8,5 +8,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except static assets. Browsers fetch the manifest and icons without credentials, so they must stay open.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon.svg|icon-maskable.svg|jina-logo.webp).*)'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon.svg|icon-maskable.svg|jina-logo.webp).*)',
+  ],
 };

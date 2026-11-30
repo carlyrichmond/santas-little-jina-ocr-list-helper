@@ -17,18 +17,37 @@ describe('proxy.ts', () => {
 
   it('guards the pages and the API, including the paid OCR route and the photo, but not static assets or the manifest', () => {
     const pattern = new RegExp(`^${config.matcher[0]}$`);
-    for (const guarded of ['/', '/lists/abc', '/api/lists', '/api/lists/abc', '/api/lists/abc/image', '/api/lists/abc/ocr']) {
+    for (const guarded of [
+      '/',
+      '/lists/abc',
+      '/api/lists',
+      '/api/lists/abc',
+      '/api/lists/abc/image',
+      '/api/lists/abc/ocr',
+    ]) {
       expect(pattern.test(guarded), guarded).toBe(true);
     }
     // Browsers fetch the manifest and icons without credentials, so these must stay open.
-    for (const open of ['/_next/static/chunk.js', '/_next/image', '/favicon.ico', '/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg', '/jina-logo.webp']) {
+    for (const open of [
+      '/_next/static/chunk.js',
+      '/_next/image',
+      '/favicon.ico',
+      '/manifest.webmanifest',
+      '/icon.svg',
+      '/icon-maskable.svg',
+      '/jina-logo.webp',
+    ]) {
       expect(pattern.test(open), open).toBe(false);
     }
   });
 
   it('cannot be bypassed by putting an open path in the query string or a look-alike path', () => {
     const pattern = new RegExp(`^${config.matcher[0]}$`);
-    for (const guarded of ['/api/lists?x=/manifest.webmanifest', '/api/lists/manifest.webmanifest/image', '/lists/icon.svg/x']) {
+    for (const guarded of [
+      '/api/lists?x=/manifest.webmanifest',
+      '/api/lists/manifest.webmanifest/image',
+      '/lists/icon.svg/x',
+    ]) {
       // The matcher sees the path only. A look-alike inside a longer path is still guarded.
       expect(pattern.test(guarded.split('?')[0]), guarded).toBe(true);
     }

@@ -177,8 +177,6 @@ describe('streamOcr (mocked client)', () => {
         yield enc.encode(`${frame('Dear ')}data: {"error":{"reason":"model overloaded"}}\n\n`);
       })(),
     );
-    await expect(collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).rejects.toThrow(
-      'model overloaded',
-    );
+    await expect(collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).rejects.toThrow('model overloaded');
   });
 });

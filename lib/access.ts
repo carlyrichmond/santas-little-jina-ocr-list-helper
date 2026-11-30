@@ -37,7 +37,10 @@ const isLocalHost = (host: string | null) => !!host && LOCAL_HOSTNAMES.has(hostn
 
 /** True for the IPv4 and IPv6 loopback addresses, including the IPv4-mapped IPv6 form (::ffff:127.0.0.1). */
 function isLoopbackAddress(address: string): boolean {
-  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const a = address
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
   return a === '::1' || /^(::ffff:)?127(\.\d{1,3}){3}$/.test(a);
 }
 
@@ -74,7 +77,13 @@ function basicPassword(header: string | null): string | null {
   return colon === -1 ? null : decoded.slice(colon + 1);
 }
 
-export function checkAccess({ password, headers }: { password: string | undefined; headers: HeaderReader }): AccessResult {
+export function checkAccess({
+  password,
+  headers,
+}: {
+  password: string | undefined;
+  headers: HeaderReader;
+}): AccessResult {
   if (password) {
     const given = basicPassword(headers.get('authorization'));
     if (given !== null && sameSecret(given, password)) return { ok: true };

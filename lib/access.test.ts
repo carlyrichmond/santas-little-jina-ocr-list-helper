@@ -56,10 +56,14 @@ describe('looksLocal (only a guard against exposing an unprotected app by accide
     (host) => expect(looksLocal(headers({ host }))).toBe(true),
   );
 
-  it.each(['abc123.ngrok.app', '192.168.1.20:3000', 'my-laptop.local:3000', 'localhost.evil.com', '127.0.0.1.evil.com', '0.0.0.0:3000'])(
-    'refuses Host %s',
-    (host) => expect(looksLocal(headers({ host }))).toBe(false),
-  );
+  it.each([
+    'abc123.ngrok.app',
+    '192.168.1.20:3000',
+    'my-laptop.local:3000',
+    'localhost.evil.com',
+    '127.0.0.1.evil.com',
+    '0.0.0.0:3000',
+  ])('refuses Host %s', (host) => expect(looksLocal(headers({ host }))).toBe(false));
 
   it('refuses a missing Host header', () => {
     expect(looksLocal(headers({}))).toBe(false);
@@ -71,9 +75,12 @@ describe('looksLocal (only a guard against exposing an unprotected app by accide
     expect(looksLocal(headers(REAL.loopbackWithTunnelHeaders))).toBe(false);
   });
 
-  it.each(['forwarded', 'x-real-ip', 'cf-connecting-ip'])('refuses a local Host when %s shows a proxy forwarded it', (name) => {
-    expect(looksLocal(headers({ host: 'localhost:3000', [name]: '203.0.113.9' }))).toBe(false);
-  });
+  it.each(['forwarded', 'x-real-ip', 'cf-connecting-ip'])(
+    'refuses a local Host when %s shows a proxy forwarded it',
+    (name) => {
+      expect(looksLocal(headers({ host: 'localhost:3000', [name]: '203.0.113.9' }))).toBe(false);
+    },
+  );
 
   it.each([
     ['::1', true],
@@ -119,12 +126,18 @@ describe('checkAccess with a password configured', () => {
 
   it('needs the password for every request, even one that looks local, because that cannot be proven', () => {
     for (const real of Object.values(REAL)) {
-      expect(checkAccess({ password: 'secret', headers: sign(real) }), JSON.stringify(real)).toMatchObject({ ok: false, status: 401 });
+      expect(checkAccess({ password: 'secret', headers: sign(real) }), JSON.stringify(real)).toMatchObject({
+        ok: false,
+        status: 401,
+      });
     }
   });
 
   it('is not fooled by a faked localhost: the spoofed request is refused without the password', () => {
-    expect(checkAccess({ password: 'secret', headers: sign(REAL.spoofedLocal) })).toMatchObject({ ok: false, status: 401 });
+    expect(checkAccess({ password: 'secret', headers: sign(REAL.spoofedLocal) })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
   });
 
   it('accepts the right password with any username, from anywhere', () => {
@@ -138,7 +151,10 @@ describe('checkAccess with a password configured', () => {
 
   it('rejects a wrong password, including near misses and the empty string', () => {
     for (const guess of ['wrong', 'secre', 'secrets', 'SECRET', ' secret', 'secret ', '']) {
-      expect(checkAccess({ password: 'secret', headers: sign(REAL.tunnel, basic('u', guess)) }), `guess "${guess}"`).toMatchObject({
+      expect(
+        checkAccess({ password: 'secret', headers: sign(REAL.tunnel, basic('u', guess)) }),
+        `guess "${guess}"`,
+      ).toMatchObject({
         ok: false,
         status: 401,
       });
@@ -147,7 +163,9 @@ describe('checkAccess with a password configured', () => {
 
   it('handles a password that contains colons and non-ASCII characters', () => {
     for (const password of ['pa:ss:word', 'p@ss wörd ✓']) {
-      expect(checkAccess({ password, headers: sign(REAL.tunnel, basic('u', password)) }), password).toEqual({ ok: true });
+      expect(checkAccess({ password, headers: sign(REAL.tunnel, basic('u', password)) }), password).toEqual({
+        ok: true,
+      });
     }
   });
 
@@ -158,10 +176,16 @@ describe('checkAccess with a password configured', () => {
     ['no colon in the decoded value', `Basic ${Buffer.from('secret').toString('base64')}`],
     ['an empty credential', 'Basic '],
   ])('rejects a malformed Authorization header: %s', (_name, authorization) => {
-    expect(checkAccess({ password: 'secret', headers: sign(REAL.tunnel, authorization) })).toMatchObject({ ok: false, status: 401 });
+    expect(checkAccess({ password: 'secret', headers: sign(REAL.tunnel, authorization) })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
   });
 
   it('is not fooled by the password given as the username', () => {
-    expect(checkAccess({ password: 'secret', headers: sign(REAL.tunnel, basic('secret', 'nope')) })).toMatchObject({ ok: false, status: 401 });
+    expect(checkAccess({ password: 'secret', headers: sign(REAL.tunnel, basic('secret', 'nope')) })).toMatchObject({
+      ok: false,
+      status: 401,
+    });
   });
 });

@@ -8,7 +8,13 @@ const created: string[] = [];
 
 afterAll(async () => {
   if (!enabled) return;
-  await Promise.all(created.map((id) => getClient().delete({ index: LISTS_INDEX, id }).catch(() => {})));
+  await Promise.all(
+    created.map((id) =>
+      getClient()
+        .delete({ index: LISTS_INDEX, id })
+        .catch(() => {}),
+    ),
+  );
 });
 
 const photo = { image_data: 'QUJD', image_content_type: 'image/png' };

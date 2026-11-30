@@ -112,8 +112,8 @@ export type Claim =
   | { kind: 'claimed'; list: ListDoc; seqNo: number; primaryTerm: number };
 
 /**
- * Atomically moves a list to `processing`. 
- * The optimistic-concurrency check means that when two requests race 
+ * Atomically moves a list to `processing`.
+ * The optimistic-concurrency check means that when two requests race
  * (two tabs, a reload mid-stream, React StrictMode) exactly one wins.
  */
 export async function claimList(id: string): Promise<Claim> {
@@ -149,7 +149,7 @@ export async function claimList(id: string): Promise<Claim> {
   }
 }
 
-/** Puts a claimed list (by document ID) back to `pending`, 
+/** Puts a claimed list (by document ID) back to `pending`,
  * unless something else has touched it since the claim. */
 export async function releaseList(id: string, claim: { seqNo: number; primaryTerm: number }) {
   try {
