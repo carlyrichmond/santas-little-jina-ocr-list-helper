@@ -2,7 +2,7 @@
 
 [Back to the architecture overview](ARCHITECTURE.md)
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-01
 **Deciders:** Carly Richmond
 
@@ -106,7 +106,7 @@ Option A's real advantage is that it needs no new concept, and its tag never dri
 
 **Recommendation: Option B.** Your instinct is right. The container removes the dependency that failed, where the cache and retry only make that dependency less likely to hurt.
 
-One thing is not yet proven: the job has never run in the container. The first CI run is the real test, and the Consequences section says what to check.
+The first CI run was the real test. It passed on 2026-12-01: all 57 browser tests, within the timeout, on Node 24.
 
 ## Consequences
 
@@ -129,9 +129,9 @@ One thing is not yet proven: the job has never run in the container. The first C
 
 ## Action Items
 
-1. [ ] Replace the cache, `Install browsers` and `Install system dependencies` steps in the `e2e` job with `container: image: mcr.microsoft.com/playwright:v1.65.1-noble`.
-2. [ ] Add a step that fails with a clear message when the image tag does not match the installed `@playwright/test` version, for example by comparing `npx playwright --version` to the tag.
-3. [ ] Check the Node version inside the container against `.nvmrc`, and keep `actions/setup-node` if it differs.
-4. [ ] Push, confirm all 57 browser tests pass in CI, and record the job time.
-5. [ ] Add a short note to `TESTING.md` that the Playwright version and the image tag are bumped together.
-6. [ ] Mark this ADR Accepted once step 4 passes, and add it to the table in `ARCHITECTURE.md`.
+1. [x] Replace the cache, `Install browsers` and `Install system dependencies` steps in the `e2e` job with `container: image: mcr.microsoft.com/playwright:v1.65.1-noble`.
+2. [x] Add a step that fails with a clear message when the image tag does not match the installed `@playwright/test` version, for example by comparing `npx playwright --version` to the tag.
+3. [x] Check the Node version inside the container against `.nvmrc`, and keep `actions/setup-node` if it differs.
+4. [x] Push, confirm all 57 browser tests pass in CI, and record the job time.
+5. [x] Add a short note to `TESTING.md` that the Playwright version and the image tag are bumped together.
+6. [x] Mark this ADR Accepted once step 4 passes, and add it to the table in `ARCHITECTURE.md`.
