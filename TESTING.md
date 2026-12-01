@@ -19,7 +19,8 @@ JinaBells is a demo app. Its value is showing `document_extraction` with jina-oc
 | Component | `tests/components/*.test.tsx` | Yes | `StreamingTranscript` (including the Confirm button: only for a finished unconfirmed list, "Confirming…" and disabled in flight, the POST body being the displayed text, Edit disabled and a second click ignored while confirming, the status region (empty on first render, set only by a confirm in this session, cleared by edit, save and retry, present in the editing view too), focus moving to Edit, the UTC en-GB date in several time zones, the `changed` message, a cleared error on opening the editor, nothing set after unmount, badge on success, alerts on a server or network failure, back to unconfirmed with a note after an edit), `NewListForm`, `RecentLists`, `CameraCapture`, `CopyLink`, and `prepareImage`, using jsdom, Testing Library, a fake `EventSource` and a stubbed `fetch` |
 | Integration | `tests/integration/*.test.ts` | **No** (opt-in) | OCR against a real cluster, concurrent `claimList`, a list and its photo being one document that the API returns without the photo, `setup-es` idempotency, and the confirm step: embedding on confirm, idempotent re-confirm, and the embedding removed on edit |
 
-There is no browser end-to-end test yet. See [Not covered](#not-covered).
+| Browser (end to end) | `e2e/*.e2e.ts` | Separately: `npm run test:e2e` (in CI as its own job) | The built app in real browsers against a fake Elasticsearch: upload and resize, camera, streaming over a real `EventSource`, edit, confirm and un-confirm, retry, two tabs, copy link, accessibility, layout. See [Browser tests](#browser-tests) |
+| Browser, live (smoke) | `e2e/live/smoke.live.ts` | **No** (opt-in) | One pass against a real cluster: upload, read, edit, confirm, and the confirmed text found by a `semantic` query |
 
 ## Running the tests
 
@@ -28,6 +29,8 @@ npm test                  # unit, route and component tests (no network, no .env
 npm run test:watch        # watch mode
 npm run test:coverage     # same tests plus a coverage report
 npm run test:integration  # live-cluster tests (see below)
+npm run test:e2e          # browser tests against a fake Elasticsearch (see Browser tests)
+npm run test:e2e:live     # one opt-in browser smoke test against your real cluster
 npm run lint
 npm run format:check      # Prettier
 npm run typecheck         # use this, not `npx tsc`: that runs TypeScript 6 because of the lint shim in eslint.config.mjs
@@ -37,7 +40,26 @@ The default suite needs no Elasticsearch. Integration tests skip themselves unle
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on Node 22 and 24 (the supported range in `package.json`). It runs `npm ci`, lint, `format:check`, `typecheck`, the tests with coverage (so a drop below the thresholds fails the build) and `next build`. The live-cluster integration tests are not run there, because they need a cluster and credentials.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on Node 22 and 24 (the supported range in `package.json`). It runs `npm ci`, lint, `format:check`, `typecheck`, the tests with coverage (so a drop below the thresholds fails the build) and `next build`. The live-cluster integration tests are not run there, because they need a cluster and credentials. A second job, "Browser tests", installs Chromium and WebKit and runs `npm run test:e2e` against the fake Elasticsearch, and uploads the Playwright report if it fails.
+
+### Browser tests
+
+`npm run test:e2e` builds the app into its own folder (`.next-e2e`) and starts it on port 3100, so it never touches a running `npm run dev` (port 3000, `.next`). It starts a fake Elasticsearch (`e2e/fake-es.ts`, port 9299) that answers just what the app calls: get, index, update with `if_seq_no` (so a stale write really gets a 409), the transcript-saving script, search, and the streamed OCR call. Tests steer it through `e2e/support/fake-es-client.ts` (set the OCR text, make it fail or answer slowly, read back what was stored and what the app sent). It needs no cluster, key or network, and tests run one at a time because they share its store.
+
+Projects: `chromium` (everything), `chromium-camera` (Chromium's built-in fake camera, for `camera.e2e.ts`), and `webkit` (only `upload.e2e.ts`, because canvas and image decoding are where Safari differs). Install the browsers once with `npx playwright install chromium webkit`.
+
+| File | Covers |
+|---|---|
+| `home.e2e.ts` | The home page without console errors, recent lists, the "Elasticsearch is not set up" hint, the 404 page, the manifest, icons, bundled fonts and no requests to other origins |
+| `upload.e2e.ts` | Upload through the real form, the photo beside the streamed transcript, submit gating, Retake, an undecodable file, a save error, the 2048px JPEG resize and no scaling up, and the photo route's headers |
+| `transcript.e2e.ts` | Edit, save, cancel and reload; confirm (badge, date in three time zones, announcement, focus); edit un-confirms and removes the stored vector; OCR failure and Try again; an empty transcript; reload mid-read; copy link and its fallback |
+| `two-tabs.e2e.ts` | A stale tab cannot confirm text another tab changed; two simultaneous confirms both succeed |
+| `camera.e2e.ts`, `camera-denied.e2e.ts` | Capture, retake and submit with a fake camera; the file-input fallback when the camera is refused |
+| `quality.e2e.ts` | axe-core (WCAG 2 A/AA, no serious or critical violations) on every page state, a keyboard-only pass, no horizontal scrolling at 375px and 1280px, stacked versus side-by-side layout, reduced motion |
+
+The fake is the weak point: it can drift from Elasticsearch. The existing live integration tests and the live smoke test below are the check on that.
+
+`npm run test:e2e:live` runs `e2e/live/smoke.live.ts` against the cluster in `.env` (run `npm run setup-es` first). It uploads `example-lists/emily-en.png` as a list called "E2E smoke", edits and confirms it, checks the stored document and a `semantic` query, and deletes the list by id. It uses its own port (3101) and build folder (`.next-live`), costs a few OCR and embedding calls, and is not run in CI.
 
 ### Integration tests
 
@@ -100,14 +122,14 @@ Current results at the time of writing: see the last `npm run test:coverage` run
 | Gap | Why | If it matters |
 |---|---|---|
 | `scripts/*.ts` entry points | They run on import and call `process.exit`, so the scripts themselves can't be unit-tested. The decisions in them are extracted into `lib/confirm.ts`, `lib/cleanup.ts`, `lib/setup.ts` and `lib/toys.ts` and tested there. Only `setup-es` and `seed-toys` are covered end to end, in the integration tests. | Prompt wiring and the delete calls are only checked by running the scripts against a cluster. The `seed-toys` bulk call has a live integration test. |
-| `CameraCapture` | Tested with a mocked `getUserMedia` and canvas, so logic is covered but real camera hardware isn't. | Verify manually on a phone. |
-| Browser end-to-end | Needs a live cluster, a fixture and a browser runner, which is a lot for a demo. | A single Playwright smoke test: upload a fixture, watch the transcript stream, edit it and reload. |
+| Real camera hardware | `CameraCapture` is tested with a mocked camera in jsdom and in Chromium with its fake test-pattern camera, not with a phone camera, autofocus or a rear-camera choice. | Verify manually on a phone. |
 | Real OCR accuracy | Not deterministic. The Hindi example in `example-lists/` came back as unrelated Bengali-looking text, while English and French lists were accurate. | Check by eye with your own fixtures, especially for non-Latin scripts. |
 | Longer lists and chunked streaming | Only short lists were tried, and the endpoint sent each transcript as a single event. | Try a long or multi-section list and check the stream still reassembles correctly. |
 | Toy matching | Not built yet. | Add tests with the feature: a mocked `search` for ranking logic and a live test for semantic results. |
 | Search by meaning over confirmed lists | The search route (`GET /api/search`) and its UI do not exist yet (ADR-002 action items 3 and 4). Only the storage step is tested: the live test runs a raw `semantic` query. | Add route tests with a mocked client and a live relevance test when the route is built. |
 | `setup-es` lists mapping and fail-early gating | The script cannot be unit-tested. The decisions are in `lib/setup.ts` and tested, but that the mapping contains `confirmed_at` and `ocr_semantic` with no `copy_to`, and that the lists index is not created without the embedding endpoint, were only checked by running the script (default, `.jina-embeddings-v5-text-small` and a missing `.does-not-exist` ID). `setup.integration.test.ts` does not create a fresh index with the new mapping. | Run `npm run setup-es -- --recreate` on a throwaway deployment, then the confirm integration test. |
-| Concurrent confirm and edit in the browser | The race is covered at the library level (live), by the sequence-number guard in unit tests and by the stale-text check live through the API, not through two real browser tabs. The component tests only fake the server's reply. | Manual check with two tabs. |
-| Focus, the live region and the date in a real browser | Tested in jsdom (focus, role `status`, time zones via `TZ`), not with a screen reader or a real hydration. | Check by hand with a keyboard and a screen reader. |
+| Screen readers | Focus, the live region and the date are checked in a real browser, and axe checks the rules a tool can check, but nothing here listens like a screen reader does. | Check by hand with a screen reader. |
+| Safari for most flows | WebKit runs only the upload tests. Camera and the rest run in Chromium. | Add projects to `playwright.config.ts` if Safari matters. |
+| Visual appearance | Layout is checked by measurement (no overflow, stacked or side by side), not by screenshot comparison, because baselines differ per OS. | Look at it. |
 | `setup-es` older-mapping warning | `missingListFields` is unit-tested, but the script's call to `getMapping` and the `record` of the warning were only reviewed, not run against an old index (that would need `--recreate` or a throwaway deployment). | Run `setup-es` against a throwaway deployment with an old lists index. |
 | `RecentLists` "Confirmed" indication | Optional in the spec and not built. | Add a component test if it is added. |

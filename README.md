@@ -75,6 +75,7 @@ Other scripts:
 npm test                  # run unit, route and component tests
 npm run test:coverage     # same, with a coverage report
 npm run test:integration  # opt-in tests against a live cluster (see TESTING.md)
+npm run test:e2e          # browser tests against a fake Elasticsearch (needs `npx playwright install chromium webkit` once)
 npm run lint              # ESLint
 npm run format            # Prettier: rewrite files to the project style
 npm run format:check      # Prettier: fail if any file is not in the project style

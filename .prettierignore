@@ -15,3 +15,7 @@ tsconfig.json
 next-env.d.ts
 # Hand-aligned design tokens: reformatting is churn, and design work is still touching it
 app/globals.css
+.next-e2e
+.next-live
+playwright-report
+test-results
