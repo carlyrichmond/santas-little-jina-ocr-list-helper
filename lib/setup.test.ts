@@ -46,8 +46,8 @@ describe('isBlocked', () => {
     expect(isBlocked([result('connection', 'failed')], required)).toBe(true);
   });
 
-  it('is not blocked by an optional resource failing (the toys index and embedding endpoint)', () => {
-    const optional = [result('inference embedding/santa-embed', 'failed'), result('index toys', 'failed')];
+  it('is not blocked by a failing resource that is not in the required list', () => {
+    const optional = [result('inference embedding/santa-embed', 'failed')];
     expect(isBlocked(optional, required)).toBe(false);
   });
 
@@ -98,11 +98,6 @@ describe('requiredResults', () => {
   it('blocks the run when the lists index could not be created for want of the endpoint', () => {
     const req = requiredResults('.jina-reader', 'e', 'christmas-lists');
     expect(isBlocked([result('index christmas-lists', 'failed')], req)).toBe(true);
-  });
-
-  it('does not block on the toys index alone', () => {
-    const req = requiredResults('.jina-reader', 'e', 'christmas-lists');
-    expect(isBlocked([result('index toys', 'failed')], req)).toBe(false);
   });
 });
 

@@ -29,9 +29,9 @@ describe('get Elasticsearch client', () => {
 });
 
 describe('index names', () => {
-  it('has one index for lists, which also holds the photos, and one for toys', async () => {
+  it('has one index, for lists, which also holds the photos', async () => {
     const es = await import('./es');
-    expect([es.LISTS_INDEX, es.TOYS_INDEX]).toEqual(['christmas-lists', 'toys']);
+    expect(es.LISTS_INDEX).toBe('christmas-lists');
     expect(es).not.toHaveProperty('IMAGES_INDEX');
   });
 });

@@ -8,7 +8,6 @@ export const EMBED_INFERENCE_ID = process.env.ES_EMBED_INFERENCE_ID ?? '.jina-em
 
 // Elasticsearch indices
 export const LISTS_INDEX = 'christmas-lists';
-export const TOYS_INDEX = 'toys';
 
 /**
  * Create Elasticsearch client instance

@@ -27,7 +27,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
   - read and write access to the `christmas-lists` index
   - the `monitor_inference` cluster privilege, to call the OCR endpoint and, when a transcript is confirmed, to trigger inference on the embedding endpoint. A key with narrower privileges has not been tested for the embedding step.
 
-  `npm run setup-es`, `seed-toys` and `cleanup-es` need more: create and delete index access on `christmas-lists` and `toys`, write access to `toys` for seeding, and the `manage_inference` cluster privilege to create and delete endpoints. Use a separate key for these if you prefer to keep the runtime key narrow.
+  `npm run setup-es` and `cleanup-es` need more: create and delete index access on `christmas-lists`, and the `manage_inference` cluster privilege to create and delete endpoints. Use a separate key for these if you prefer to keep the runtime key narrow.
 
 ## Setup
 
@@ -48,27 +48,21 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
    | `ES_URL` | Yes | Elasticsearch endpoint, e.g. `https://your-deployment.es.region.cloud.es.io` |
    | `ES_API_KEY` | Yes | Elasticsearch API key (see the privileges above) |
    | `ES_OCR_INFERENCE_ID` | No | `document_extraction` endpoint used for OCR. Defaults to the preconfigured `.jina-reader`. |
-   | `ES_EMBED_INFERENCE_ID` | No | Embedding endpoint for the confirmed transcripts (`ocr_semantic`) and toy search. Defaults to the preconfigured `.jina-embeddings-v5-text-small` (`text_embedding`, 1024 dimensions). A custom ID that doesn't start with `.` is created by `setup-es` as an `embedding` endpoint with `jina-embeddings-v5-omni-nano`, and any preconfigured endpoint, such as `.jina-embeddings-v5-omni-nano`, works too. |
+   | `ES_EMBED_INFERENCE_ID` | No | Embedding endpoint for the confirmed transcripts (`ocr_semantic`). Defaults to the preconfigured `.jina-embeddings-v5-text-small` (`text_embedding`, 1024 dimensions). A custom ID that doesn't start with `.` is created by `setup-es` as an `embedding` endpoint with `jina-embeddings-v5-omni-nano`, and any preconfigured endpoint, such as `.jina-embeddings-v5-omni-nano`, works too. |
 
    The OCR variables only matter once you run the app. Check which endpoints your deployment has with `GET _inference` in Kibana Dev Tools.
 
    Variables already exported in your shell take precedence over `.env`, because Node's `--env-file` and Next.js don't override them. If a script or the app talks to the wrong cluster after you change `.env`, check `printenv ES_URL` and `unset` any stale values.
 
-3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices:
+3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` index:
 
    ```bash
    npm run setup-es
    ```
 
-   - It is safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `npm run setup-es -- --recreate`. That deletes and rebuilds both indices, **including every list and photo**, after asking you to confirm with Y or N (`--yes` skips the prompt).
+   - It is safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `npm run setup-es -- --recreate`. That deletes and rebuilds the index, **including every list and photo**, after asking you to confirm with Y or N (`--yes` skips the prompt).
    - It needs the embedding endpoint, and refuses to create the lists index without it.
    - The `christmas-lists` mapping has `confirmed_at` and `ocr_semantic` (added with the confirm step). **An index created before that must be rebuilt with `--recreate`: until then, saving an edit and confirming a transcript fail.** `setup-es` warns when it finds an older mapping, but does not change it.
-
-4. Optional, for the extended toy matching: seed a sample toy catalog (safe to re-run):
-
-   ```bash
-   npm run seed-toys
-   ```
 
 ## Run locally
 
@@ -119,7 +113,7 @@ Pages: `/` (new list and recent lists), `/lists` (all lists, with `?q=`, `?statu
 | `app/` | Next.js App Router pages (`/`, `/lists`, `/lists/[id]`), the API route handlers under `app/api/lists`, the stylesheet and the bundled fonts |
 | `components/` | React components: the new-list form, camera capture, the streaming transcript, the All lists table, the masthead and navigation |
 | `lib/` | Elasticsearch client and index code (`es.ts`, `lists.ts`, `ocr.ts`), request validation, image sizing, and the logic the scripts use, each with a unit test next to it |
-| `scripts/` | `setup-es`, `seed-toys` and `cleanup-es` |
+| `scripts/` | `setup-es` and `cleanup-es` |
 | `tests/`, `e2e/` | Route, component and opt-in integration tests, and the browser tests with their fake Elasticsearch (see [TESTING.md](TESTING.md)) |
 | `architecture/` | C4 diagrams and the ADRs |
 | `design/` | The design mockup (`mockup.src.html` is the readable source, `mockup.html` is the built page with images inlined) |
@@ -157,7 +151,7 @@ This app is for demo purposes only. Ensure that you only run it locally. Delete 
 
 ## Cleanup
 
-Delete the `christmas-lists` and `toys` indices and the inference endpoints that `setup-es` created:
+Delete the `christmas-lists` index and the inference endpoints that `setup-es` created:
 
 ```bash
 npm run cleanup-es -- --dry-run   # preview what would be deleted
@@ -165,3 +159,5 @@ npm run cleanup-es                # asks you to confirm with Y or N (y or yes)
 ```
 
 Options: `--yes` skips the prompt (required when not in an interactive terminal), and `--keep-endpoints` deletes only the data. Preconfigured endpoints (IDs starting with `.`) are managed by Elastic and are never deleted.
+
+Earlier versions also created a `toys` index and had a `seed-toys` script. Nothing uses that index now, and `cleanup-es` no longer touches it, so delete it yourself if your cluster has one (`DELETE toys` in Kibana Dev Tools).

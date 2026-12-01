@@ -7,7 +7,6 @@
     "build": "next build",
     "start": "next start",
     "setup-es": "tsx --env-file=.env scripts/setup-es.ts",
-    "seed-toys": "tsx --env-file=.env scripts/seed-toys.ts",
     "cleanup-es": "tsx --env-file=.env scripts/cleanup-es.ts",
     "lint": "eslint .",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",

@@ -1,6 +1,6 @@
 ---
 name: verify
-description: How to run and drive JinaBells (Next.js app plus setup scripts) against a live Elasticsearch cluster to verify a change. Use when asked to verify, run, or smoke-test the app, the OCR flow, or the setup-es, cleanup-es and seed-toys scripts.
+description: How to run and drive JinaBells (Next.js app plus setup scripts) against a live Elasticsearch cluster to verify a change. Use when asked to verify, run, or smoke-test the app, the OCR flow, or the setup-es and cleanup-es scripts.
 ---
 
 # Verifying JinaBells
@@ -40,8 +40,7 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
   `ES_EMBED_INFERENCE_ID=zz-verify-embed`, check the second run says `exists`, then delete that endpoint with
   `DELETE <ES_URL>/_inference/embedding/zz-verify-embed`.
 - `npm run cleanup-es -- --dry-run` is safe. The Y/N prompt can be driven through a pty (`python3 pty.fork`), answering `n`.
-  **Do not answer `y` against the user's cluster**: there is no safe target, it deletes `christmas-lists` and `toys`.
-- `npm run seed-toys` writes 20 docs to `toys` and is safe to re-run (verified live, 2026-11-30). Remove them again with the ids in `lib/toys.ts`, not a blanket delete.
+  **Do not answer `y` against the user's cluster**: there is no safe target, it deletes `christmas-lists`.
 
 ## Gotchas
 

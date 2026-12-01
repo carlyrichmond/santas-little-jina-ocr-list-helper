@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID, TOYS_INDEX } from '../lib/es';
+import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID } from '../lib/es';
 import { splitEndpoints } from '../lib/cleanup';
 import { isConfirmed } from '../lib/confirm';
 import { errorMessage, isNotFound } from '../lib/es-errors';
@@ -10,8 +10,8 @@ const dryRun = args.has('--dry-run');
 const keepEndpoints = args.has('--keep-endpoints');
 const assumeYes = args.has('--yes');
 
-const indices = [LISTS_INDEX, TOYS_INDEX];
-// Delete order matters: both indices reference the embedding endpoint (semantic_text), so indices go first.
+const indices = [LISTS_INDEX];
+// Delete order matters: the index references the embedding endpoint (semantic_text), so the index goes first.
 // Preconfigured endpoints (leading ".") are managed by Elastic and can't be deleted.
 const { deletable: endpoints, skipped } = splitEndpoints([
   { taskType: 'document_extraction', id: OCR_INFERENCE_ID },
@@ -51,7 +51,6 @@ console.log(`Connected to ${info.name} (Elasticsearch ${info.version.number})\n`
 
 console.log('This will delete:');
 console.log(`  • index ${LISTS_INDEX} (all lists, including stored photos)`);
-console.log(`  • index ${TOYS_INDEX} (the toy catalog)`);
 if (!keepEndpoints) {
   for (const e of endpoints) console.log(`  • inference endpoint ${e.taskType}/${e.id}`);
   for (const e of skipped) console.log(`  • (skipping preconfigured endpoint ${e.taskType}/${e.id})`);
