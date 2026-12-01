@@ -40,14 +40,18 @@ export default defineConfig({
     {
       command: 'tsx e2e/fake-es.ts',
       url: `http://127.0.0.1:${FAKE_ES_PORT}/`,
-      reuseExistingServer: !process.env.CI,
+      // Never reuse a server: a leftover one would run an old build (or an old fake) and the tests would pass or fail
+      // for the wrong reason. If a port is taken, stop what is using it.
+      reuseExistingServer: false,
     },
     {
       // Production build, so the browser runs what ships. Fonts are bundled, so this needs no network.
       command: `npm run build && npm run start -- -p ${APP_PORT} -H 127.0.0.1`,
       url: `http://127.0.0.1:${APP_PORT}/`,
       timeout: 240_000,
-      reuseExistingServer: !process.env.CI,
+      // Never reuse a server: a leftover one would run an old build (or an old fake) and the tests would pass or fail
+      // for the wrong reason. If a port is taken, stop what is using it.
+      reuseExistingServer: false,
       env: {
         NEXT_DIST_DIR: '.next-e2e',
         ES_URL: `http://127.0.0.1:${FAKE_ES_PORT}`,

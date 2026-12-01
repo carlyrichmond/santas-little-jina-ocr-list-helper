@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { fakeEs } from './support/fake-es-client';
-import { solidPng } from './support/fixtures';
-import { seedList, transcript, uploadList } from './support/flows';
+import { exifJpeg, solidPng } from './support/fixtures';
+import { seedList, uploadList } from './support/flows';
+import { alerts, badge, transcript } from './support/ui';
 
 test.beforeEach(async () => {
   await fakeEs.reset();
@@ -13,9 +14,9 @@ test('E2: upload a scan, watch it read, and see the photo beside the transcript'
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText("Emma's list");
   // Real EventSource: the reading state first, then the transcript.
-  await expect(page.locator('.badge').first()).toHaveText(/Waiting|Reading/);
+  await expect(page.getByText(/^(Waiting|Reading)$/)).toBeVisible();
   await expect(transcript(page)).toContainText('A red bicycle');
-  await expect(page.locator('.badge-done')).toHaveText('Done');
+  await expect(badge(page, 'To review')).toBeVisible(); // read, but not yet confirmed
 
   const photo = page.getByAltText("Emma's Christmas list");
   await expect(photo).toBeVisible();
@@ -57,7 +58,7 @@ test('E2: a file the browser cannot decode shows a message and nothing is saved'
     mimeType: 'image/png',
     buffer: Buffer.from('this is not an image'),
   });
-  await expect(page.locator('.callout')).toBeVisible();
+  await expect(alerts(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Read the list' })).toBeDisabled();
   expect(Object.keys((await fakeEs.state()).docs)).toHaveLength(0);
 });
@@ -79,38 +80,59 @@ test('E2: a server error on save is shown and the button can be used again', asy
     .getByLabel('Scan of the letter')
     .setInputFiles({ name: 'l.png', mimeType: 'image/png', buffer: solidPng(100, 60) });
   await page.getByRole('button', { name: 'Read the list' }).click();
-  await expect(page.locator('.callout')).toContainText('Elasticsearch is down');
+  await expect(alerts(page)).toContainText('Elasticsearch is down');
   await expect(page.getByRole('button', { name: 'Read the list' })).toBeEnabled();
 });
 
-test('E8: a large photo is resized to at most 2048px and sent as a JPEG', async ({ page }) => {
-  await uploadList(page, 'Emma', { name: 'big.png', mimeType: 'image/png', buffer: solidPng(4200, 3000) });
+/** Reads the stored photo back through the app and measures it, and samples two pixels, in the browser. */
+async function measure(page: import('@playwright/test').Page, id: string) {
+  return page.evaluate(async (src) => {
+    const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const px = (x: number, y: number) => [...ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data.slice(0, 3)];
+    return {
+      w: bitmap.width,
+      h: bitmap.height,
+      top: px(bitmap.width / 2, bitmap.height * 0.1),
+      bottom: px(bitmap.width / 2, bitmap.height * 0.9),
+      left: px(bitmap.width * 0.1, bitmap.height / 2),
+      right: px(bitmap.width * 0.9, bitmap.height / 2),
+    };
+  }, `/api/lists/${id}/image`);
+}
+
+test('E8: a large photo is resized to at most 2048px and stored as a JPEG', async ({ page }) => {
+  const id = await uploadList(page, 'Emma', { name: 'big.png', mimeType: 'image/png', buffer: solidPng(4200, 3000) });
   await expect(transcript(page)).toContainText('A red bicycle');
 
-  const { docs } = await fakeEs.state();
-  const stored = Object.values(docs)[0] as { image_content_type: string; image_data_length?: number };
-  expect(stored).toBeDefined();
-  const sent = (await fakeEs.state()).requests.find((r) => r.method === 'PUT' && r.path.includes('/_doc/'));
-  const body = sent?.body as { image_content_type: string; image_data_length: number };
-  expect(body.image_content_type).toBe('image/jpeg');
-
-  // Read the real stored image back through the app and measure it in the browser.
-  const id = new URL(page.url()).pathname.split('/').pop();
-  const size = await page.evaluate(async (src) => {
-    const bitmap = await createImageBitmap(await (await fetch(src)).blob());
-    return { w: bitmap.width, h: bitmap.height };
-  }, `/api/lists/${id}/image`);
+  expect((await fakeEs.state()).docs[id].image_content_type).toBe('image/jpeg');
+  const size = await measure(page, id);
   expect(Math.max(size.w, size.h)).toBe(2048);
   expect(size.w / size.h).toBeCloseTo(4200 / 3000, 1);
 });
 
+test('E8: a phone photo with EXIF rotation is stored upright, with its content the right way up', async ({ page }) => {
+  await page.goto('/');
+  // Landscape pixels, red left and blue right, with EXIF orientation 6: shown portrait, red on top, blue at the bottom.
+  const photo = await exifJpeg(page, 600, 300, 6);
+  const id = await uploadList(page, 'Emma', { name: 'phone.jpg', mimeType: 'image/jpeg', buffer: photo });
+
+  const m = await measure(page, id);
+  expect({ w: m.w, h: m.h }).toEqual({ w: 300, h: 600 });
+  expect(m.top[0]).toBeGreaterThan(150); // red
+  expect(m.top[2]).toBeLessThan(100);
+  expect(m.bottom[2]).toBeGreaterThan(150); // blue
+  expect(m.bottom[0]).toBeLessThan(100);
+});
+
 test('E8: a small photo is not scaled up', async ({ page }) => {
   const id = await uploadList(page, 'Emma', { name: 's.png', mimeType: 'image/png', buffer: solidPng(300, 200) });
-  const size = await page.evaluate(async (src) => {
-    const bitmap = await createImageBitmap(await (await fetch(src)).blob());
-    return { w: bitmap.width, h: bitmap.height };
-  }, `/api/lists/${id}/image`);
-  expect(size).toEqual({ w: 300, h: 200 });
+  const size = await measure(page, id);
+  expect({ w: size.w, h: size.h }).toEqual({ w: 300, h: 200 });
 });
 
 test('F8: the photo of a seeded list is served with hardened headers', async ({ request }) => {

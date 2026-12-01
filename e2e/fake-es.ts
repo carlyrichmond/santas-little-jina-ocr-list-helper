@@ -20,13 +20,19 @@ export interface FakeConfig {
   /** Markdown the OCR endpoint returns. */
   ocrText: string;
   /** How the OCR endpoint behaves: normal, an error response, an error frame in the stream, or an empty transcript. */
-  ocrMode: 'ok' | 'http-error' | 'stream-error' | 'empty';
+  ocrMode: 'ok' | 'http-error' | 'stream-error' | 'empty' | 'chunked' | 'partial-then-error';
   /** Delay before the OCR stream answers, so a test can observe the "Reading" state. */
   ocrDelayMs: number;
   /** Make `search` answer with an index-not-found error, as before `npm run setup-es` has run. */
   searchMissing: boolean;
   /** Make a get of a list fail with a 500, to check the page's own error handling. */
   getFails: boolean;
+  /** Make the update that confirms a list (the one that writes `ocr_semantic`) fail, as when the embedding endpoint is down. */
+  confirmFails: boolean;
+  /** Make the transcript-saving script update fail with a 500. */
+  saveFails: boolean;
+  /** Hold every update for this long before applying it, so two requests can both read before either writes. */
+  updateDelayMs: number;
 }
 
 const DEFAULTS: FakeConfig = {
@@ -35,6 +41,9 @@ const DEFAULTS: FakeConfig = {
   ocrDelayMs: 0,
   searchMissing: false,
   getFails: false,
+  confirmFails: false,
+  saveFails: false,
+  updateDelayMs: 0,
 };
 
 export interface RecordedRequest {
@@ -48,6 +57,9 @@ let nextSeq = 0;
 let config: FakeConfig = { ...DEFAULTS };
 let requests: RecordedRequest[] = [];
 let inferenceCalls = 0;
+let inferenceInFlight = 0;
+let maxInferenceInFlight = 0;
+let conflicts = 0;
 
 const PRIMARY_TERM = 1;
 
@@ -57,6 +69,9 @@ function reset() {
   config = { ...DEFAULTS };
   requests = [];
   inferenceCalls = 0;
+  inferenceInFlight = 0;
+  maxInferenceInFlight = 0;
+  conflicts = 0;
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -88,12 +103,29 @@ function parse(raw: string): Record<string, unknown> {
   return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
 }
 
-/** The only script the app sends (`saveTranscript`): set the text, drop the embedding, clear the confirmation. */
-function runSaveTranscript(source: Record<string, unknown>, params: { text: string; now: string }) {
-  source.ocr_markdown = params.text;
+/**
+ * What the transcript-saving script (`saveTranscript`) must do. The fake cannot run Painless, so it checks that the
+ * script the app sent still says each of these things, and then does them. If the app stops removing the embedding or
+ * clearing the confirmation, the update is refused here and the test that saved a transcript fails.
+ */
+const REQUIRED_SCRIPT_PARTS = [
+  'ctx._source.ocr_markdown = params.text',
+  "ctx._source.remove('ocr_semantic')",
+  'ctx._source.confirmed_at = null',
+  'ctx._source.updated_at = params.now',
+];
+
+function runSaveTranscript(
+  source: Record<string, unknown>,
+  script: { source?: string; params: { text: string; now: string } },
+): string | null {
+  const missing = REQUIRED_SCRIPT_PARTS.filter((part) => !script.source?.includes(part));
+  if (missing.length) return `the update script no longer contains: ${missing.join(' | ')}`;
+  source.ocr_markdown = script.params.text;
   delete source.ocr_semantic;
   source.confirmed_at = null;
-  source.updated_at = params.now;
+  source.updated_at = script.params.now;
+  return null;
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -116,6 +148,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       docs: Object.fromEntries([...docs].map(([id, d]) => [id, { ...d.source, _seq_no: d.seqNo }])),
       requests,
       inferenceCalls,
+      /** The most OCR calls that were running at the same time. More than 1 means a list was read twice at once. */
+      maxInferenceInFlight,
+      /** How many updates were refused with a 409. */
+      conflicts,
     });
   }
 
@@ -134,17 +170,42 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const infer = path.match(/^\/_inference\/document_extraction\/([^/]+)\/_stream$/);
   if (infer && method === 'POST') {
     inferenceCalls += 1;
+    inferenceInFlight += 1;
+    maxInferenceInFlight = Math.max(maxInferenceInFlight, inferenceInFlight);
+    res.on('close', () => (inferenceInFlight -= 1));
     if (config.ocrDelayMs) await new Promise((r) => setTimeout(r, config.ocrDelayMs));
     if (config.ocrMode === 'http-error') {
       return send(res, 500, esError('inference_exception', 'the fake OCR endpoint was told to fail', 500));
     }
     res.writeHead(200, { 'content-type': 'text/event-stream', 'x-elastic-product': 'Elasticsearch' });
+    const frame = (content: string) =>
+      `data: ${JSON.stringify({ document_extraction: [{ content, format: 'markdown', metadata: {} }] })}\n\n`;
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
     if (config.ocrMode === 'stream-error') {
       res.end(`data: ${JSON.stringify({ error: { reason: 'the fake OCR stream was told to fail' } })}\n\n`);
       return;
     }
-    const content = config.ocrMode === 'empty' ? '' : config.ocrText;
-    res.write(`data: ${JSON.stringify({ document_extraction: [{ content, format: 'markdown', metadata: {} }] })}\n\n`);
+    if (config.ocrMode === 'chunked' || config.ocrMode === 'partial-then-error') {
+      // Several events, and the first one cut in the middle of a line across two writes, as a real stream can be.
+      const lines = config.ocrText.split('\n').filter(Boolean);
+      const events = lines.map((l, i) => frame(i === 0 ? l : `\n${l}`));
+      const first = events[0];
+      res.write(first.slice(0, 25));
+      await pause(40);
+      res.write(first.slice(25));
+      const rest = config.ocrMode === 'partial-then-error' ? events.slice(1, 2) : events.slice(1);
+      for (const e of rest) {
+        await pause(40);
+        res.write(e);
+      }
+      if (config.ocrMode === 'partial-then-error') {
+        res.end(`data: ${JSON.stringify({ error: { reason: 'the fake OCR stream broke half way' } })}\n\n`);
+        return;
+      }
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    res.write(frame(config.ocrMode === 'empty' ? '' : config.ocrText));
     res.end('data: [DONE]\n\n');
     return;
   }
@@ -195,17 +256,28 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   if (op === '_update' && id && method === 'POST') {
-    const doc = docs.get(id);
-    if (!doc) return send(res, 404, esError('document_missing_exception', `[${id}]: document missing`, 404));
     const payload = parse(raw) as {
       doc?: Record<string, unknown>;
-      script?: { params: { text: string; now: string } };
+      script?: { source?: string; params: { text: string; now: string } };
     };
+    if (config.updateDelayMs) await new Promise((r) => setTimeout(r, config.updateDelayMs));
+    if (config.confirmFails && payload.doc && 'ocr_semantic' in payload.doc) {
+      return send(res, 502, esError('inference_exception', 'the fake embedding endpoint was told to fail', 502));
+    }
+    if (config.saveFails && payload.script) {
+      return send(res, 500, esError('exception', 'the fake was told to fail the save', 500));
+    }
+    const doc = docs.get(id);
+    if (!doc) return send(res, 404, esError('document_missing_exception', `[${id}]: document missing`, 404));
     const ifSeq = url.searchParams.get('if_seq_no');
     if (ifSeq !== null && Number(ifSeq) !== doc.seqNo) {
+      conflicts += 1;
       return send(res, 409, esError('version_conflict_engine_exception', `[${id}]: version conflict`, 409));
     }
-    if (payload.script) runSaveTranscript(doc.source, payload.script.params);
+    if (payload.script) {
+      const problem = runSaveTranscript(doc.source, payload.script);
+      if (problem) return send(res, 400, esError('script_exception', problem, 400));
+    }
     if (payload.doc) Object.assign(doc.source, payload.doc);
     doc.seqNo = nextSeq++;
     return send(res, 200, {

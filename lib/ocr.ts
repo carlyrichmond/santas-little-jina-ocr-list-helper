@@ -59,11 +59,15 @@ export function extractDelta(payload: string): string {
     .join('\n\n');
 }
 
-async function readText(stream: unknown): Promise<string> {
+/** Reads at most `limit` characters of an error body, then stops reading, so a huge body cannot be pulled into memory. */
+async function readText(stream: unknown, limit = 2_000): Promise<string> {
   let text = '';
   const decoder = new TextDecoder();
-  for await (const chunk of stream as AsyncIterable<Uint8Array>) text += decoder.decode(chunk, { stream: true });
-  return text + decoder.decode();
+  for await (const chunk of stream as AsyncIterable<Uint8Array>) {
+    text += decoder.decode(chunk, { stream: true });
+    if (text.length >= limit) break;
+  }
+  return text.slice(0, limit);
 }
 
 const preview = (payload: string) => (payload.length > 200 ? `${payload.slice(0, 200)}…` : payload);

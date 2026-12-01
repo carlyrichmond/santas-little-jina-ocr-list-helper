@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { deflateSync } from 'node:zlib';
 
 /** CRC32 for PNG chunks. */
@@ -42,3 +43,61 @@ export function solidPng(width: number, height: number, color: [number, number, 
 
 /** A small valid image for the happy path. */
 export const smallLetter = () => ({ name: 'letter.png', mimeType: 'image/png', buffer: solidPng(300, 200) });
+
+/**
+ * A real JPEG whose EXIF says "rotate me", the way a phone photo taken in portrait does. The pixels are landscape,
+ * `width` x `height`, red on the left half and blue on the right half. With orientation 6 a browser shows it rotated
+ * a quarter turn clockwise: portrait, red on top and blue at the bottom.
+ *
+ * The browser draws and encodes the pixels (there is no JPEG encoder in Node), and this adds the EXIF segment.
+ */
+export async function exifJpeg(page: Page, width: number, height: number, orientation: number): Promise<Buffer> {
+  const dataUrl = await page.evaluate(
+    ({ width, height }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#dc1e1e';
+      ctx.fillRect(0, 0, width / 2, height);
+      ctx.fillStyle = '#1e1edc';
+      ctx.fillRect(width / 2, 0, width / 2, height);
+      return canvas.toDataURL('image/jpeg', 0.95);
+    },
+    { width, height },
+  );
+  const jpeg = Buffer.from(dataUrl.split(',')[1], 'base64');
+  // APP1 "Exif" segment: a big-endian TIFF header, then one IFD entry, Orientation (0x0112), type SHORT, count 1.
+  const tiff = Buffer.from([
+    0x4d,
+    0x4d,
+    0x00,
+    0x2a,
+    0x00,
+    0x00,
+    0x00,
+    0x08, // header, IFD at offset 8
+    0x00,
+    0x01, // one entry
+    0x01,
+    0x12,
+    0x00,
+    0x03,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    orientation,
+    0x00,
+    0x00, // Orientation = value
+    0x00,
+    0x00,
+    0x00,
+    0x00, // no next IFD
+  ]);
+  const body = Buffer.concat([Buffer.from('Exif\0\0', 'ascii'), tiff]);
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(body.length + 2);
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, body, jpeg.subarray(2)]);
+}

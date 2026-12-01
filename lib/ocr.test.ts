@@ -209,4 +209,21 @@ describe('streamOcr (mocked client)', () => {
       );
     },
   );
+
+  it('stops reading an enormous error body instead of pulling all of it in', async () => {
+    let chunksRead = 0;
+    request.mockResolvedValue(
+      ok(
+        (async function* () {
+          for (let i = 0; i < 1000; i++) {
+            chunksRead++;
+            yield enc.encode('x'.repeat(1000));
+          }
+        })(),
+        500,
+      ),
+    );
+    await expect(collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).rejects.toThrow('answered 500');
+    expect(chunksRead).toBeLessThan(10);
+  });
 });

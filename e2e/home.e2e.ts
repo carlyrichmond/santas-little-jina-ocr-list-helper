@@ -23,19 +23,40 @@ test('E1: the home page renders the masthead, the form and the empty state witho
   expect(problems).toEqual([]);
 });
 
-test('E13: recent lists show each list with its name, status and a link', async ({ page }) => {
+test('E13: recent lists show each list with its name, its status (only a confirmed list is "Confirmed") and a link', async ({
+  page,
+}) => {
   await seedList('11111111-1111-4111-8111-111111111111', { child_name: 'Ada', status: 'done' });
   await seedList('22222222-2222-4222-8222-222222222222', { child_name: 'Ben', status: 'failed' });
+  await seedList('33333333-3333-4333-8333-333333333333', {
+    child_name: 'Cal',
+    status: 'done',
+    confirmed_at: '2026-12-01T10:00:00.000Z',
+  });
+  await seedList('44444444-4444-4444-8444-444444444444', { child_name: 'Dee', status: 'pending', ocr_markdown: '' });
   await page.goto('/');
 
   const ada = page.getByRole('link', { name: /Ada/ });
-  await expect(ada).toContainText('Done');
+  await expect(ada).toContainText('To review');
   await expect(ada.locator('time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
   await expect(page.getByRole('link', { name: /Ben/ })).toContainText('Failed');
+  await expect(page.getByRole('link', { name: /Cal/ })).toContainText('Confirmed');
+  await expect(page.getByRole('link', { name: /Dee/ })).toContainText('Waiting');
 
   await ada.click();
   await expect(page).toHaveURL(/\/lists\/11111111-1111-4111-8111-111111111111$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText("Ada's list");
+});
+
+test('E13: confirming a list changes its badge on the home page from "To review" to "Confirmed"', async ({ page }) => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  await seedList(id, { child_name: 'Ada' });
+  await page.goto(`/lists/${id}`);
+  await page.getByRole('button', { name: 'Confirm transcript' }).click();
+  await expect(page.getByText('Transcript confirmed', { exact: true })).toBeAttached();
+
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /Ada/ })).toContainText('Confirmed');
 });
 
 test('E13: when Elasticsearch has no lists index the page shows a hint instead of crashing', async ({ page }) => {

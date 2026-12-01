@@ -45,5 +45,3 @@ export async function seedList(
     id,
   );
 }
-
-export const transcript = (page: Page) => page.locator('.transcript');

@@ -44,20 +44,33 @@ The default suite needs no Elasticsearch. Integration tests skip themselves unle
 
 ### Browser tests
 
-`npm run test:e2e` builds the app into its own folder (`.next-e2e`) and starts it on port 3100, so it never touches a running `npm run dev` (port 3000, `.next`). It starts a fake Elasticsearch (`e2e/fake-es.ts`, port 9299) that answers just what the app calls: get, index, update with `if_seq_no` (so a stale write really gets a 409), the transcript-saving script, search, and the streamed OCR call. Tests steer it through `e2e/support/fake-es-client.ts` (set the OCR text, make it fail or answer slowly, read back what was stored and what the app sent). It needs no cluster, key or network, and tests run one at a time because they share its store.
+`npm run test:e2e` builds the app into its own folder (`.next-e2e`) and starts it on port 3100, so it never touches a running `npm run dev` (port 3000, `.next`). It starts a fake Elasticsearch (`e2e/fake-es.ts`, port 9299) that answers just what the app calls: get, index, update with `if_seq_no` (so a stale write really gets a 409), the transcript-saving script, search, and the streamed OCR call. It never reuses a server that is already running, so a leftover one cannot make the tests run an old build: if a port is taken, stop what holds it. It needs no cluster, key or network, and tests run one at a time because they share the fake's store.
 
-Projects: `chromium` (everything), `chromium-camera` (Chromium's built-in fake camera, for `camera.e2e.ts`), and `webkit` (only `upload.e2e.ts`, because canvas and image decoding are where Safari differs). Install the browsers once with `npx playwright install chromium webkit`.
+Tests steer the fake through `e2e/support/fake-es-client.ts`: the OCR text and mode (`ok`, `http-error`, `stream-error`, `empty`, `chunked` with an event cut mid-line, `partial-then-error`), a delay, a failing search, get, confirm or save, and a delay on every update so two requests can both read before either writes. It reads back what was stored, the requests the app sent, the most OCR calls running at once, and how many updates were refused with a 409. The fake cannot run Painless, so it checks that the script `saveTranscript` sends still removes the embedding and clears the confirmation, and refuses it if not. That keeps "an edit removes the old vector" a check on the app, not on the fake.
+
+Projects: `chromium` (everything), `chromium-camera` (Chromium's built-in fake camera, for `camera.e2e.ts`), and `webkit` (only `upload.e2e.ts`, because canvas, EXIF and image decoding are where Safari differs). Install the browsers once with `npx playwright install chromium webkit`.
 
 | File | Covers |
 |---|---|
-| `home.e2e.ts` | The home page without console errors, recent lists, the "Elasticsearch is not set up" hint, the 404 page, the manifest, icons, bundled fonts and no requests to other origins |
-| `upload.e2e.ts` | Upload through the real form, the photo beside the streamed transcript, submit gating, Retake, an undecodable file, a save error, the 2048px JPEG resize and no scaling up, and the photo route's headers |
-| `transcript.e2e.ts` | Edit, save, cancel and reload; confirm (badge, date in three time zones, announcement, focus); edit un-confirms and removes the stored vector; OCR failure and Try again; an empty transcript; reload mid-read; copy link and its fallback |
-| `two-tabs.e2e.ts` | A stale tab cannot confirm text another tab changed; two simultaneous confirms both succeed |
+| `home.e2e.ts` | The home page without console errors, recent lists and their badges ("To review", "Confirmed", "Failed", "Waiting"), confirming changing the badge on the home page, the "Elasticsearch is not set up" hint, the 404 page, the manifest, icons, bundled fonts and no requests to other origins |
+| `upload.e2e.ts` | Upload through the real form, the photo beside the streamed transcript, submit gating, Retake, an undecodable file, a save error, the 2048px JPEG resize and no scaling up, a phone photo with EXIF rotation stored upright with its content the right way up (red on top, blue at the bottom), and the photo route's headers |
+| `transcript.e2e.ts` | Edit, save, cancel and reload with focus returning to Edit; a failed save keeping the draft; confirm (badge, date in three time zones with no hydration errors, announcement, focus); a failed confirm; edit with the warning, un-confirming and removing the stored vector; Save and confirm; OCR failure and Try again, no text, an error half way through, a transcript in several pieces; reload mid-read never running two readings at once; copy link and its fallback |
+| `two-tabs.e2e.ts` | A stale tab cannot confirm, is told to reload and sees the new text; two simultaneous confirms both succeed with a real 409 on the second write |
 | `camera.e2e.ts`, `camera-denied.e2e.ts` | Capture, retake and submit with a fake camera; the file-input fallback when the camera is refused |
-| `quality.e2e.ts` | axe-core (WCAG 2 A/AA, no serious or critical violations) on every page state, a keyboard-only pass, no horizontal scrolling at 375px and 1280px, stacked versus side-by-side layout, reduced motion |
+| `quality.e2e.ts` | axe-core (WCAG 2 A/AA, no serious or critical violations) on every page state in the light and dark schemes, a keyboard journey with Tab, Enter and typing and a visible focus indicator on each stop, no horizontal scrolling at 375px and 1280px, stacked versus side-by-side layout, the editor's buttons on a phone, reduced motion |
 
-The fake is the weak point: it can drift from Elasticsearch. The existing live integration tests and the live smoke test below are the check on that.
+Selectors go through `e2e/support/ui.ts`: roles and visible text first, so a restyle does not break tests. The transcript is found by its `.transcript` class, in that one file only.
+
+#### Known defects the suite found
+
+Two tests are marked `test.fail`. They assert the correct behaviour, so they stay green while the defect exists and turn red the day it is fixed, which is the cue to remove the annotation. Each is checked to fail for the stated reason only.
+
+| Test | Defect |
+|---|---|
+| `quality.e2e.ts`: dark scheme, "home page, with a list of every status" | The dark "Failed" badge is `#EE4C48` on `#4A1418`, a contrast of 4.1:1, where WCAG AA needs 4.5:1 |
+| `transcript.e2e.ts`: "KNOWN BUG: ... focus is lost to `<body>`" | If Save and confirm saves but the confirm then fails, the editor has closed with no focus target, so keyboard and screen-reader users lose their place |
+
+The fake is the weak point: it can drift from Elasticsearch. The live integration tests and the live smoke test below are the check on that.
 
 `npm run test:e2e:live` runs `e2e/live/smoke.live.ts` against the cluster in `.env` (run `npm run setup-es` first). It uploads `example-lists/emily-en.png` as a list called "E2E smoke", edits and confirms it, checks the stored document and a `semantic` query, and deletes the list by id. It uses its own port (3101) and build folder (`.next-live`), costs a few OCR and embedding calls, and is not run in CI.
 

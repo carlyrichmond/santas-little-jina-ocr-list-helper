@@ -12,9 +12,13 @@ export const fakeEs = {
   reset: () => call('/__fake/reset', { method: 'POST' }),
   configure: (patch: Partial<FakeConfig>) => call('/__fake/config', { method: 'POST', body: JSON.stringify(patch) }),
   state: () =>
-    call<{ docs: Record<string, Record<string, unknown>>; requests: RecordedRequest[]; inferenceCalls: number }>(
-      '/__fake/state',
-    ),
+    call<{
+      docs: Record<string, Record<string, unknown>>;
+      requests: RecordedRequest[];
+      inferenceCalls: number;
+      maxInferenceInFlight: number;
+      conflicts: number;
+    }>('/__fake/state'),
   /** Puts a list straight into the store, for tests that start from an existing list. */
   async seed(doc: Record<string, unknown>, id: string) {
     const res = await fetch(`${BASE}/christmas-lists/_doc/${id}`, { method: 'PUT', body: JSON.stringify(doc) });
