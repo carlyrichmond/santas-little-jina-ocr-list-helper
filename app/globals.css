@@ -34,6 +34,9 @@
   --warning-bg: #FDE9B5; --warning-text: #825803; /* backgroundLightWarning / textWarning */
   --danger-bg: #FDDDD8;  --danger-text: #A71627;  /* backgroundLightDanger / textDanger */
   --neutral-bg: #E3E8F2; --neutral-text: #384861; /* backgroundLightText / textParagraph */
+  --review-bg: #D9E8FF;  --review-text: #1750BA;  /* backgroundLightPrimary / textPrimary */
+  --warning-surface: #FFF7E2;  /* backgroundBaseWarning */
+  --warning-border: #FCD883;   /* borderBaseWarning */
   --danger-surface: #FFF3F1;   /* backgroundBaseDanger */
   --danger-border: #FFC9C2;    /* borderBaseDanger */
 
@@ -75,8 +78,11 @@
 
     --success-bg: #0F3B2E; --success-text: #24C292; /* severity.success */
     --warning-bg: #3D2E06; --warning-text: #FCD883; /* severity.warning */
-    --danger-bg: #4A1418;  --danger-text: #EE4C48;  /* severity.danger */
+    --danger-bg: #360E12;  --danger-text: #EE4C48;  /* text: severity.danger. bg: derived, 4.7:1 (the EUI #4A1418 gave 4.1:1, under WCAG AA) */
     --neutral-bg: #2B394F; --neutral-text: #E3E8F2;
+    --review-bg: #152A4F;  --review-text: #8DBBFF;  /* derived */
+    --warning-surface: #2A2108;  /* derived */
+    --warning-border: #6B5410;   /* derived */
     --danger-surface: #2A1216;   /* derived */
     --danger-border: #6E1F24;    /* derived */
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
@@ -371,6 +377,7 @@ input[type='file'] {
 .badge-done { background: var(--success-bg); color: var(--success-text); }
 .badge-processing { background: var(--warning-bg); color: var(--warning-text); }
 .badge-pending { background: var(--neutral-bg); color: var(--neutral-text); }
+.badge-review { background: var(--review-bg); color: var(--review-text); }
 .badge-failed { background: var(--danger-bg); color: var(--danger-text); }
 
 /* ---------- Recent lists (EuiBasicTable-style rows) ---------- */
@@ -455,6 +462,19 @@ input[type='file'] {
 }
 .callout strong { display: block; color: var(--danger-text); }
 .callout p { margin: 2px 0 0; color: var(--text); }
+.callout .btn { margin-top: 10px; }
+
+/* EuiCallOut, warning */
+.callout.callout-warning { background: var(--warning-surface); border-color: var(--warning-border); }
+.callout.callout-warning strong { color: var(--warning-text); }
+
+/* Confirmation line under the transcript heading */
+.meta-line { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.meta-line svg { flex: none; color: var(--success-text); }
+
+/* Editor actions: Cancel on the left, the two saves on the right */
+.btn-row .push { margin-left: auto; }
+.btn-row .push + .btn-fill { margin-left: 0; }
 
 /* ---------- Camera ---------- */
 .camera {
@@ -503,6 +523,9 @@ input[type='file'] {
   .capture-option { min-height: 0; flex-direction: row; align-items: center; }
   .transcript { padding: 16px; font-size: 14px; }
   .list-head .btn { width: 100%; }
+  /* Stack the editor actions with the main one on top */
+  .editor-actions { flex-direction: column-reverse; }
+  .editor-actions .btn { width: 100%; margin-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

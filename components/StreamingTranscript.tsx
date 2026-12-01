@@ -30,13 +30,18 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(initialConfirmedAt);
   const [confirming, setConfirming] = useState(false);
+  // The server refused to confirm because the stored transcript is no longer the one on screen (edited or re-read
+  // elsewhere). Only a reload can fix that, so it is the only action offered.
+  const [stale, setStale] = useState(false);
   // Shown after an edit, because the server has un-confirmed the list and the person should know why the badge went.
   const [edited, setEdited] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
+  const reloadButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
-  // Set after a successful confirm so focus can move once the Confirm button has unmounted.
+  // Set when the button the person pressed goes away (Confirm, or the editor closing), so focus can move to Edit.
   const focusEdit = useRef(false);
   // Read out by the live region. Set only by a successful confirm, so a page load or a remount never announces it.
   const [announcement, setAnnouncement] = useState('');
@@ -48,15 +53,20 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
     };
   }, []);
 
-  // The Confirm button the person just pressed disappears on success, which would drop focus to <body>.
-  // This relies on setConfirmedAt and setConfirming(false) being batched in the same tick as the success, so the
-  // Edit button is enabled again by the time focus() is called.
+  // Runs after the Confirm button or the editor has unmounted, which would otherwise drop focus to <body>.
+  // This relies on the state updates of a success being batched, so Edit is enabled again by the time focus() runs.
   useEffect(() => {
-    if (focusEdit.current) {
+    if (focusEdit.current && editButton.current && !editButton.current.disabled) {
       focusEdit.current = false;
-      editButton.current?.focus();
+      editButton.current.focus();
     }
-  }, [confirmedAt]);
+  }, [confirmedAt, editing, confirming]);
+
+  // The Confirm and Edit buttons go when the transcript is stale, so focus would drop to <body>: put it on the one
+  // thing that is offered, Reload.
+  useEffect(() => {
+    if (stale) reloadButton.current?.focus();
+  }, [stale]);
 
   useEffect(() => {
     if (initialStatus === 'done' && attempt === 0) return;
@@ -92,32 +102,60 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
     setConfirmedAt(null);
     setAnnouncement('');
     setEdited(false);
+    setStale(false);
     setError(null);
     setText('');
     setAttempt((a) => a + 1);
   }
 
-  async function save() {
+  /** Saves the draft. Returns the saved text, or null if saving failed (the editor then stays open). */
+  async function save(focusEditAfter: boolean): Promise<string | null> {
+    if (saving) return null;
+    const saved = draft;
     setError(null);
+    setSaving(true);
     try {
       const res = await fetch(`/api/lists/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ocr_markdown: draft }),
+        body: JSON.stringify({ ocr_markdown: saved }),
       });
       if (!res.ok) throw new Error('save failed');
-      setText(draft);
+      if (!mounted.current) return null;
+      // Set before the editor unmounts, so the focus effect sees it on that render.
+      focusEdit.current = focusEditAfter;
+      setText(saved);
       setEditing(false);
       // The server cleared the confirmation and the stored embedding in the same update.
       setConfirmedAt(null);
       setAnnouncement('');
       setEdited(true);
+      return saved;
     } catch {
-      setError('Could not save your edits');
+      if (mounted.current) setError('Could not save your edits');
+      return null;
+    } finally {
+      if (mounted.current) setSaving(false);
     }
   }
 
-  async function confirm() {
+  async function saveOnly() {
+    await save(true);
+  }
+
+  async function saveAndConfirm() {
+    // Focus moves to Edit once the confirmation succeeds (see confirm), not while it is still in flight.
+    const saved = await save(false);
+    // Confirm the text just saved: `text` in this closure still holds the old transcript.
+    if (saved !== null) await confirm(saved, true);
+  }
+
+  /**
+   * `restoreFocusOnFailure` is for a confirm that follows Save and confirm: the editor, and the button that was
+   * pressed, are already gone, so if the confirm fails focus goes back to Edit instead of being lost to <body>.
+   * A plain Confirm that fails keeps focus on its own button, which is still there.
+   */
+  async function confirm(textToConfirm: string = text, restoreFocusOnFailure = false) {
     // aria-disabled rather than disabled keeps focus on the button, so clicks are ignored here instead.
     if (confirming) return;
     setError(null);
@@ -127,12 +165,17 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       const res = await fetch(`/api/lists/${id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ocr_markdown: text }),
+        body: JSON.stringify({ ocr_markdown: textToConfirm }),
       });
       const body: { confirmed_at?: string; error?: string } | null = await res.json().catch(() => null);
       if (!mounted.current) return;
+      if (res.status === 409) {
+        setStale(true);
+        return;
+      }
       if (!res.ok || !body?.confirmed_at) {
         setError(body?.error ?? 'Could not confirm the transcript. Please try again.');
+        if (restoreFocusOnFailure) focusEdit.current = true;
         return;
       }
       setConfirmedAt(body.confirmed_at);
@@ -140,7 +183,10 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       setEdited(false);
       focusEdit.current = true;
     } catch {
-      if (mounted.current) setError('Could not confirm the transcript. Check your connection and try again.');
+      if (mounted.current) {
+        setError('Could not confirm the transcript. Check your connection and try again.');
+        if (restoreFocusOnFailure) focusEdit.current = true;
+      }
     } finally {
       if (mounted.current) setConfirming(false);
     }
@@ -162,6 +208,12 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
             Edit transcript
           </h2>
         </div>
+        {confirmedAt && (
+          <div className="callout callout-warning">
+            <strong>This list is confirmed</strong>
+            <p>Saving changes removes the confirmation and takes the list out of search until you confirm again.</p>
+          </div>
+        )}
         <label htmlFor="transcript-draft" className="help">
           Fix anything Jina misread. Your edits replace the saved transcript.
         </label>
@@ -172,24 +224,31 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
             <p>Check your connection, then save again.</p>
           </div>
         )}
-        <div className="btn-row">
+        <div className="btn-row editor-actions">
           <button
             type="button"
             className="btn btn-empty"
+            disabled={saving}
             onClick={() => {
               setError(null);
               setEditing(false);
+              focusEdit.current = true;
             }}
           >
             Cancel
           </button>
-          <button type="button" className="btn btn-fill" onClick={save}>
+          <button type="button" className="btn btn-base push" onClick={saveOnly} aria-disabled={saving}>
             Save transcript
+          </button>
+          <button type="button" className="btn btn-fill" onClick={saveAndConfirm} aria-disabled={saving}>
+            {saving ? 'Saving…' : 'Save and confirm'}
           </button>
         </div>
       </section>
     );
   }
+
+  const reviewing = status === 'done' && !confirmedAt && !stale;
 
   return (
     <section aria-labelledby="transcript-title">
@@ -198,16 +257,31 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
         <h2 id="transcript-title" className="section-title">
           Transcript
         </h2>
-        <StatusBadge status={status} />
-        {confirmedAt && (
-          <span className="badge badge-done">
-            Confirmed <time dateTime={confirmedAt}>{formatDate(confirmedAt)}</time>
-          </span>
-        )}
+        <StatusBadge status={status} confirmed={Boolean(confirmedAt)} />
       </div>
+      {status === 'done' && confirmedAt && (
+        <p className="meta-line">
+          <Icon name="check" />
+          <span>
+            Confirmed on <time dateTime={confirmedAt}>{formatDate(confirmedAt)}</time>. This list appears in search.
+          </span>
+        </p>
+      )}
       {status === 'processing' && (
         <div className="progress" aria-hidden="true">
           <span />
+        </div>
+      )}
+      {stale && (
+        <div className="callout" role="alert">
+          <strong>This transcript changed somewhere else</strong>
+          <p>
+            It was edited or read again in another tab or on another device, so it wasn&apos;t confirmed. Reload to see
+            the latest text, then confirm.
+          </p>
+          <button type="button" className="btn btn-fill" ref={reloadButton} onClick={() => window.location.reload()}>
+            Reload transcript
+          </button>
         </div>
       )}
       {error && (
@@ -222,7 +296,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
         </div>
       )}
       <div className="btn-row">
-        {status === 'done' && (
+        {status === 'done' && !stale && (
           <button
             type="button"
             className="btn btn-base"
@@ -239,8 +313,8 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
             Edit transcript
           </button>
         )}
-        {status === 'done' && !confirmedAt && (
-          <button type="button" className="btn btn-fill" onClick={confirm} aria-disabled={confirming}>
+        {reviewing && (
+          <button type="button" className="btn btn-fill" onClick={() => confirm()} aria-disabled={confirming}>
             {confirming ? 'Confirming…' : 'Confirm transcript'}
           </button>
         )}
@@ -250,12 +324,11 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
           </button>
         )}
       </div>
-      {status === 'done' && edited && !confirmedAt && (
-        <p className="help">Edited. Confirm again to store it for search.</p>
-      )}
-      {status === 'done' && !confirmedAt && !edited && (
+      {reviewing && (
         <p className="help">
-          Confirm when the transcript matches the letter. Confirmed transcripts are stored for search.
+          {edited
+            ? 'Edited. Confirm again to add it to search.'
+            : 'Confirm when the transcript matches the letter. Only confirmed lists appear in search.'}
         </p>
       )}
     </section>

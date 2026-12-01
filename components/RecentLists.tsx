@@ -33,7 +33,7 @@ export default async function RecentLists() {
               <Link href={`/lists/${l.id}`}>
                 <span className="name">{l.child_name}</span>
                 {l.created_at && <time dateTime={l.created_at}>{when.format(new Date(l.created_at))}</time>}
-                <StatusBadge status={l.status} />
+                <StatusBadge status={l.status} confirmed={Boolean(l.confirmed_at)} />
               </Link>
             </li>
           ))}

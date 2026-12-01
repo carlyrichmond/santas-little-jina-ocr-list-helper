@@ -19,5 +19,16 @@ const { default: nextTs } = await import('eslint-config-next/typescript');
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'node_modules/**', 'coverage/**']),
+  globalIgnores([
+    '.next/**',
+    '.next-e2e/**',
+    '.next-live/**',
+    'playwright-report/**',
+    'test-results/**',
+    'out/**',
+    'build/**',
+    'next-env.d.ts',
+    'node_modules/**',
+    'coverage/**',
+  ]),
 ]);

@@ -152,3 +152,7 @@ vite.config.ts.timestamp-*
 .env
 .next/
 next-env.d.ts
+.next-e2e/
+playwright-report/
+test-results/
+.next-live/
