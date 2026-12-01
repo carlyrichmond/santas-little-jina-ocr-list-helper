@@ -32,7 +32,7 @@ C4Container
   Person(santa, "Santa / elf", "Uses the app on a phone or laptop")
 
   System_Boundary(app, "JinaBells (Next.js 16, Node runtime)") {
-    Container(ui, "PWA UI", "React 19, App Router", "Camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
+    Container(ui, "PWA UI", "React 19, App Router", "All lists page (server-rendered, state in the URL), camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
     Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, serve image, claim and run OCR, relay the stream as SSE, patch transcript, confirm transcript")
   }
 
@@ -50,6 +50,7 @@ C4Container
   Rel(santa, ui, "Uses", "HTTPS")
   Rel(ui, api, "POST /api/lists, GET image, PATCH transcript, POST confirm", "JSON")
   Rel(ui, api, "GET /api/lists/{id}/ocr", "SSE (EventSource)")
+  Rel(ui, lists, "GET /lists?q&status&page: the server component searches directly (ADR-004)", "@elastic/elasticsearch, API key")
   Rel(api, lists, "index, get, update (optimistic concurrency), search", "@elastic/elasticsearch, API key")
   Rel(api, ocr, "POST /_inference/document_extraction/{id}/_stream", "Base64 image in, SSE out")
   Rel(setup, ocr, "Check or create endpoint", "REST")
@@ -72,6 +73,10 @@ C4Container
 6. The person can edit the transcript (`PATCH /api/lists/{id}`). An edit replaces `ocr_markdown` and, in the same update, clears `confirmed_at` and removes `ocr_semantic`.
 7. The person presses **Confirm transcript** (`POST /api/lists/{id}/confirm`). The request carries the transcript the person is looking at. The handler reads the list and, if it is `done` and its stored transcript equals the one sent (otherwise 409, nothing written, even if the list is already confirmed with different text), then returns the existing confirmation if there is one (a double click stays idempotent), else writes `ocr_semantic` (the text it read) and `confirmed_at` in one update guarded by `if_seq_no` and `if_primary_term`. Elasticsearch embeds the text with the embedding endpoint as part of that write. An edit in between gives 409 (unless a concurrent confirm already won for the same text, which counts as success), and an embedding failure gives 502 with the transcript untouched. This is the only step that embeds, and `ocr_semantic` is never returned by any API.
 
+### All lists flow
+
+`/lists` is a server component. It parses `q`, `status` and `page` from the URL, and runs one search on `christmas-lists` for the rows, the pager total and every filter count (`post_filter` plus `filters` and `global` aggregations), 20 rows to a page. The search box, filters and pager are plain form and links, so there is no client JavaScript. It never returns the photo or `ocr_semantic`. See [ADR-004](adr-004-server-side-list-search-and-paging.md) for the choices and limits (leading wildcard on `child_name`, a 10,000 result window).
+
 The request body is `{ input: [{ content: { type: 'image', format: 'base64', value: 'data:<type>;base64,<data>' } }] }`, and each response frame is `{ document_extraction: [{ content, format: 'markdown', metadata }] }`, ending with `[DONE]`. Both are confirmed against a live `.jina-reader` endpoint (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). In testing, the endpoint sent the whole transcript as a single event after about 2 to 3 seconds, so the browser sees one `delta` rather than text arriving token by token. Only short lists were tried.
 
 ## Architecture decisions
@@ -81,3 +86,5 @@ The request body is `{ input: [{ content: { type: 'image', format: 'base64', val
 | [ADR-001](adr-001-thin-backend-over-elasticsearch.md) | Keep Next.js as a thin backend over Elasticsearch | Accepted. The image split it also proposed was implemented, then reversed |
 | [ADR-002](adr-002-semantic-text-vs-image-embeddings.md) | Make lists searchable with `semantic_text` on the OCR transcript and a separate lexical field | Proposed |
 | [ADR-003](adr-003-no-authentication-for-a-demo.md) | No authentication or password gate, because this is a demo that is not intended for production | Accepted |
+| [ADR-004](adr-004-server-side-list-search-and-paging.md) | List, search, filter and page lists on the server in one Elasticsearch search, with the state in the URL | Accepted |
+| [ADR-005](adr-005-playwright-container-for-ci-browsers.md) | Run the CI browser tests in the Playwright container image, not with apt installs on the runner | Proposed |
