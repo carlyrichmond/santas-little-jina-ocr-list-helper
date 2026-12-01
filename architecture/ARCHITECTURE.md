@@ -87,4 +87,4 @@ The request body is `{ input: [{ content: { type: 'image', format: 'base64', val
 | [ADR-002](adr-002-semantic-text-vs-image-embeddings.md) | Make lists searchable with `semantic_text` on the OCR transcript and a separate lexical field | Proposed |
 | [ADR-003](adr-003-no-authentication-for-a-demo.md) | No authentication or password gate, because this is a demo that is not intended for production | Accepted |
 | [ADR-004](adr-004-server-side-list-search-and-paging.md) | List, search, filter and page lists on the server in one Elasticsearch search, with the state in the URL | Accepted |
-| [ADR-005](adr-005-playwright-container-for-ci-browsers.md) | Run the CI browser tests in the Playwright container image, not with apt installs on the runner | Proposed |
+| [ADR-005](adr-005-playwright-container-for-ci-browsers.md) | Run the CI browser tests in the Playwright container image, not with apt installs on the runner | Accepted |

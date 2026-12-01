@@ -40,7 +40,9 @@ The default suite needs no Elasticsearch. Integration tests skip themselves unle
 
 ### CI
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on Node 22 and 24 (the supported range in `package.json`). It runs `npm ci`, lint, `format:check`, `typecheck`, the tests with coverage (so a drop below the thresholds fails the build) and `next build`. The live-cluster integration tests are not run there, because they need a cluster and credentials. A second job, "Browser tests", installs Chromium and WebKit and runs `npm run test:e2e` against the fake Elasticsearch, and uploads the Playwright report if it fails.
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request, on Node 22 and 24 (the supported range in `package.json`). It runs `npm ci`, lint, `format:check`, `typecheck`, the tests with coverage (so a drop below the thresholds fails the build) and `next build`. The live-cluster integration tests are not run there, because they need a cluster and credentials. A second job, "Browser tests", runs in the `mcr.microsoft.com/playwright` container image, which ships Chromium, WebKit and their system libraries, so the job makes no apt call (a slow Ubuntu mirror once failed it: see [ADR-005](architecture/adr-005-playwright-container-for-ci-browsers.md)). It runs `npm run test:e2e` against the fake Elasticsearch and uploads the Playwright report if it fails.
+
+**When you bump `@playwright/test`, bump the image tag in `.github/workflows/ci.yml` to the same version** (for example `v1.65.1-noble`). A step in the job fails with a message naming both versions if they differ.
 
 ### Browser tests
 
