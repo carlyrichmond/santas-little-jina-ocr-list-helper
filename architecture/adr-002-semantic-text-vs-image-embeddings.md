@@ -161,9 +161,9 @@ Rank fusion alone did not outperform the best single signal here. I would not as
 
 ## Consequences
 
-- **Easier:** search over transcripts, including confirmed and corrected ones, with one extra field and the `semantic` query. No custom endpoint to create, because the preconfigured one is used. The `toys` index can share the same endpoint, so list wishes and toys live in one vector space for the planned toy matching.
+- **Easier:** search over transcripts, including confirmed and corrected ones, with one extra field and the `semantic` query. No custom endpoint to create, because the preconfigured one is used. A future toy index could share the same endpoint, so list wishes and toys live in one vector space for the planned toy matching.
 - **Harder:** lists whose OCR fails, such as the Hindi example, are invisible to search until someone corrects the transcript. A failed embedding fails only the confirm write, not the one that saves the transcript, and the person can retry. Lists are not searchable semantically until someone confirms them.
-- **Changes with the model:** switching from `omni-nano` to `text-small` means recreating the `toys` index, because its `semantic_text` field is tied to the endpoint.
+- **Changes with the model:** switching from `omni-nano` to `text-small` means recreating any index with a `semantic_text` field (`christmas-lists`, and a toy index if one is built), because the field is tied to the endpoint.
 - **Revisit:** add a `dense_vector` image field when OCR failures for a script that matters become a real problem. Re-run these experiments on a larger corpus. Check whether a partial update re-embeds an unchanged transcript, and whether semantic highlighting works for snippets. Neither was verified. Test the assumption that `semantic_text` cannot serve lexical search. Consider a language-aware analyzer for the lexical field if the lists are mostly one non-English language.
 - **Unmeasured:** real inference cost per list and per query.
 
@@ -201,3 +201,4 @@ Rank fusion alone did not outperform the best single signal here. I would not as
 | 2026-11-30 | ADR proposed. | Proposed |
 | 2026-11-30 | Storage step implemented (action items 1 and 2) with embedding on confirmation instead of `copy_to`: `confirmed_at` and `ocr_semantic` fields, `POST /api/lists/{id}/confirm`, edits un-confirm, default embedding endpoint `.jina-embeddings-v5-text-small`, `setup-es` fails early without the endpoint. Search is not built. | Proposed |
 | 2026-12-01 | Revised after an independent review, then tested live. Confirm is bound to the text the person saw (the request carries it, and a difference gives 409 even for an already confirmed list), a concurrent confirm is re-read once so the loser sees success, a failed edit save gives a clear 502, `setup-es` warns (without failing) when an existing lists index lacks the new fields and no migration is added, and the screen-reader announcement and focus handling were fixed. Accepted risks are recorded in the amendment. Search is still not built. | Proposed |
+| 2026-12-01 | The unused `toys` index and the `seed-toys` script were removed, because nothing read the index and the entity extraction that would feed it is not built. The toy-matching flow stays planned, and its catalog will be designed with it. | Proposed |

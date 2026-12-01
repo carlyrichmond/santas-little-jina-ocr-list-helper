@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID, TOYS_INDEX } from '../lib/es';
+import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID } from '../lib/es';
 import { isConfirmed } from '../lib/confirm';
 import { errorMessage, isNotFound } from '../lib/es-errors';
 import {
@@ -145,19 +145,6 @@ const listsMappings = {
   },
 };
 
-const toysMappings = {
-  properties: {
-    name: { type: 'text', copy_to: 'semantic' },
-    description: { type: 'text', copy_to: 'semantic' },
-    category: { type: 'keyword', copy_to: 'semantic' },
-    age_min: { type: 'integer' },
-    age_max: { type: 'integer' },
-    price: { type: 'float' },
-    image_url: { type: 'keyword', index: false },
-    semantic: { type: 'semantic_text', inference_id: EMBED_INFERENCE_ID },
-  },
-};
-
 /**
  * Confirms from user whether to recreate existing indices.
  * @returns A promise resolving to a boolean indicating whether to proceed.
@@ -165,12 +152,12 @@ const toysMappings = {
 async function confirmRecreate(): Promise<boolean> {
   if (!recreate || process.argv.includes('--yes')) return true;
   if (!process.stdin.isTTY) {
-    console.log('--recreate deletes existing indices and all stored lists. Re-run with --yes to confirm.');
+    console.log('--recreate deletes the existing index and all stored lists. Re-run with --yes to confirm.');
     return false;
   }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(
-    `--recreate will delete ${LISTS_INDEX} and ${TOYS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `,
+    `--recreate will delete ${LISTS_INDEX} (all lists and images). Would you like to proceed? (Y/N): `,
   );
   rl.close();
   return isConfirmed(answer);
@@ -228,12 +215,6 @@ async function main() {
       'failed',
       'needs the embedding endpoint (its transcript is stored as semantic_text)',
     );
-  }
-
-  if (embedReady) {
-    await ensureIndex(TOYS_INDEX, toysMappings);
-  } else {
-    record(`index ${TOYS_INDEX}`, 'skipped', 'needs the embedding endpoint (only used by the extended flow)');
   }
 }
 

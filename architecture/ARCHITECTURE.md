@@ -7,7 +7,7 @@ Contains the C4 diagrams (rendered by GitHub via Mermaid) and links to the archi
 Architecturally, it comprises of the following components:
 
 1. A simple Next.js PWA
-2. A set of scripts to set up and clean up the Elasticsearch inference endpoints and indices, and to seed a sample toy catalog
+2. A set of scripts to set up and clean up the Elasticsearch inference endpoints and index
 
 ## C4 level 1: System context
 
@@ -20,7 +20,7 @@ C4Context
   System_Ext(elastic, "Elastic (Cloud Hosted 9.6+ or Serverless)", "Stores lists and runs OCR and embeddings through the Elastic Inference Service (EIS)")
 
   Rel(santa, app, "Uses", "HTTPS, camera access")
-  Rel(app, elastic, "Indexes lists, streams OCR, (planned) searches toys", "HTTPS, API key")
+  Rel(app, elastic, "Indexes lists, streams OCR, searches lists", "HTTPS, API key")
 ```
 
 ## C4 level 2: Containers
@@ -38,13 +38,12 @@ C4Container
 
   System_Boundary(elastic, "Elastic deployment (9.6+ or Serverless)") {
     ContainerDb(lists, "christmas-lists", "Elasticsearch index", "child_name, status, ocr_markdown, confirmed_at, ocr_semantic (semantic_text, written only on confirm), image_data (base64) and image_content_type, items (planned). One document per list, photo included. The photo is never returned with the list")
-    ContainerDb(toys, "toys (planned)", "Elasticsearch index", "Toy catalog with semantic_text field")
     Container(ocr, "document_extraction endpoint", "EIS: .jina-reader (jina-ocr-v1)", "Image to Markdown transcript, streamed")
-    Container(embed, "embedding endpoint", "EIS: .jina-embeddings-v5-text-small (default)", "Embeds confirmed transcripts (ocr_semantic) and toys (planned flow)")
+    Container(embed, "embedding endpoint", "EIS: .jina-embeddings-v5-text-small (default)", "Embeds confirmed transcripts (ocr_semantic)")
   }
 
   System_Boundary(tooling, "Setup tooling (run by the developer, not part of the app flow)") {
-    Container(setup, "Setup, seed and cleanup scripts", "tsx", "setup-es and cleanup-es create or delete endpoints and indices, seed-toys loads a sample toy catalog")
+    Container(setup, "Setup and cleanup scripts", "tsx", "setup-es and cleanup-es create or delete the endpoints and the index")
   }
 
   Rel(santa, ui, "Uses", "HTTPS")
@@ -55,10 +54,8 @@ C4Container
   Rel(api, ocr, "POST /_inference/document_extraction/{id}/_stream", "Base64 image in, SSE out")
   Rel(setup, ocr, "Check or create endpoint", "REST")
   Rel(setup, embed, "Create endpoint", "REST")
-  Rel(setup, lists, "Create mappings, delete on cleanup", "REST")
-  Rel(setup, toys, "Create mappings, seed sample toys", "REST")
+  Rel(setup, lists, "Create the mapping, delete on cleanup", "REST")
   Rel(lists, embed, "semantic_text inference when a transcript is confirmed", "internal")
-  Rel(toys, embed, "semantic_text inference at index and query time", "internal")
 
   UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="3")
 ```
