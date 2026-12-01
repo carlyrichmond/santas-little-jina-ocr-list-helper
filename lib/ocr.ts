@@ -59,6 +59,13 @@ export function extractDelta(payload: string): string {
     .join('\n\n');
 }
 
+async function readText(stream: unknown): Promise<string> {
+  let text = '';
+  const decoder = new TextDecoder();
+  for await (const chunk of stream as AsyncIterable<Uint8Array>) text += decoder.decode(chunk, { stream: true });
+  return text + decoder.decode();
+}
+
 const preview = (payload: string) => (payload.length > 200 ? `${payload.slice(0, 200)}…` : payload);
 
 /** Splits a streamed SSE body into complete `data:` payloads, carrying partial lines over. */
@@ -83,14 +90,20 @@ export function createSseParser() {
 }
 
 export async function* streamOcr(input: OcrInput, signal?: AbortSignal): AsyncGenerator<string> {
-  const stream = await getClient().transport.request(
+  // `asStream` hands back the raw body and does NOT throw on an error status, so `meta` is needed to see the status.
+  // Without it a 4xx/5xx JSON error body has no `data:` lines, parses to nothing, and surfaces as an empty transcript
+  // ("try a clearer photo") instead of as the failure it is.
+  const { body: stream, statusCode } = await getClient().transport.request(
     {
       method: 'POST',
       path: `/_inference/document_extraction/${encodeURIComponent(OCR_INFERENCE_ID)}/_stream`,
       body: buildOcrBody(input),
     },
-    { asStream: true, signal },
+    { asStream: true, meta: true, signal },
   );
+  if (statusCode !== undefined && statusCode >= 400) {
+    throw new OcrStreamError(`The OCR endpoint answered ${statusCode}: ${preview(await readText(stream))}`);
+  }
 
   const parse = createSseParser();
   const decoder = new TextDecoder();

@@ -125,15 +125,20 @@ describe('extractDelta', () => {
   });
 });
 
+/** What `transport.request` resolves to with `{ asStream: true, meta: true }`. */
+const ok = (body: AsyncIterable<Uint8Array>, statusCode = 200) => ({ body, statusCode });
+
 describe('streamOcr (mocked client)', () => {
   beforeEach(() => request.mockReset());
 
   it('sends the document_extraction request body and calls the encoded endpoint', async () => {
     request.mockResolvedValue(
-      (async function* () {
-        yield enc.encode(`${frame('Dear ')}${frame('Santa')}`);
-        yield enc.encode('data: [DONE]\n\n');
-      })(),
+      ok(
+        (async function* () {
+          yield enc.encode(`${frame('Dear ')}${frame('Santa')}`);
+          yield enc.encode('data: [DONE]\n\n');
+        })(),
+      ),
     );
     expect(await collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).toBe('Dear Santa');
     expect(request.mock.calls[0][0]).toMatchObject({
@@ -141,31 +146,35 @@ describe('streamOcr (mocked client)', () => {
       path: '/_inference/document_extraction/.jina-reader/_stream',
       body: { input: [{ content: { type: 'image', format: 'base64', value: 'data:image/png;base64,AAAA' } }] },
     });
-    expect(request.mock.calls[0][1]).toMatchObject({ asStream: true });
+    expect(request.mock.calls[0][1]).toMatchObject({ asStream: true, meta: true });
   });
 
   it('reassembles an event split across chunks', async () => {
     request.mockResolvedValue(
-      (async function* () {
-        const whole = frame('Dear Santa');
-        yield enc.encode(whole.slice(0, 40));
-        yield enc.encode(whole.slice(40));
-      })(),
+      ok(
+        (async function* () {
+          const whole = frame('Dear Santa');
+          yield enc.encode(whole.slice(0, 40));
+          yield enc.encode(whole.slice(40));
+        })(),
+      ),
     );
     expect(await collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).toBe('Dear Santa');
   });
 
   it('flushes a final event that has no trailing blank line', async () => {
     request.mockResolvedValue(
-      (async function* () {
-        yield enc.encode(`${frame('Dear ')}${frame('Santa').trimEnd()}`);
-      })(),
+      ok(
+        (async function* () {
+          yield enc.encode(`${frame('Dear ')}${frame('Santa').trimEnd()}`);
+        })(),
+      ),
     );
     expect(await collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).toBe('Dear Santa');
   });
 
   it('passes the abort signal to the client', async () => {
-    request.mockResolvedValue((async function* () {})());
+    request.mockResolvedValue(ok((async function* () {})()));
     const ac = new AbortController();
     await collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }, ac.signal));
     expect(request.mock.calls.at(-1)?.[1]).toMatchObject({ asStream: true, signal: ac.signal });
@@ -173,10 +182,31 @@ describe('streamOcr (mocked client)', () => {
 
   it('fails the run when the stream carries an error payload', async () => {
     request.mockResolvedValue(
-      (async function* () {
-        yield enc.encode(`${frame('Dear ')}data: {"error":{"reason":"model overloaded"}}\n\n`);
-      })(),
+      ok(
+        (async function* () {
+          yield enc.encode(`${frame('Dear ')}data: {"error":{"reason":"model overloaded"}}\n\n`);
+        })(),
+      ),
     );
     await expect(collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).rejects.toThrow('model overloaded');
   });
+
+  it.each([400, 429, 500, 503])(
+    'fails the run when the endpoint answers %i, instead of an empty transcript',
+    async (status) => {
+      request.mockResolvedValue(
+        ok(
+          (async function* () {
+            yield enc.encode(
+              '{"error":{"type":"inference_exception","reason":"quota exceeded"},"status":' + status + '}',
+            );
+          })(),
+          status,
+        ),
+      );
+      await expect(collect(streamOcr({ base64: 'AAAA', contentType: 'image/png' }))).rejects.toThrow(
+        new RegExp(`answered ${status}.*quota exceeded`),
+      );
+    },
+  );
 });
