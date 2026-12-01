@@ -574,6 +574,18 @@ describe('StreamingTranscript', () => {
       expect(screen.getByText('- a bike!')).toBeInTheDocument();
       expect(screen.getByText('To review')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+      // The editor and the button that was pressed are gone: focus must not be lost to <body>.
+      await waitFor(() => expect(screen.getByRole('button', { name: /Edit transcript/ })).toHaveFocus());
+    });
+
+    it('also returns focus to Edit when the confirm after Save and confirm fails on the network', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('offline'));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save and confirm' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+      await waitFor(() => expect(screen.getByRole('button', { name: /Edit transcript/ })).toHaveFocus());
     });
 
     it('focuses Edit after a plain save, so focus is not lost when the editor closes', async () => {
@@ -593,6 +605,8 @@ describe('StreamingTranscript', () => {
       expect(screen.getByRole('button', { name: 'Reload transcript' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Confirm/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Edit transcript/ })).not.toBeInTheDocument();
+      // Confirm and Edit are gone, so focus goes to the one thing that is offered instead of being lost to <body>.
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Reload transcript' })).toHaveFocus());
     });
   });
 });

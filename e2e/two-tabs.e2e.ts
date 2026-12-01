@@ -31,6 +31,7 @@ test('E11: a tab with stale text cannot confirm it, is told to reload, and sees 
   await expect(badge(b, 'Confirmed')).toHaveCount(0);
   await expect(button(b, 'Confirm transcript')).toHaveCount(0); // the only thing offered is a reload
   await expect(button(b, 'Edit transcript')).toHaveCount(0);
+  await expect(button(b, 'Reload transcript')).toBeFocused(); // focus is not lost to <body> when Confirm goes away
 
   const stored = (await fakeEs.state()).docs[ID];
   expect(stored.ocr_markdown).toBe('- A blue bicycle');

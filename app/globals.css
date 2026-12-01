@@ -78,7 +78,7 @@
 
     --success-bg: #0F3B2E; --success-text: #24C292; /* severity.success */
     --warning-bg: #3D2E06; --warning-text: #FCD883; /* severity.warning */
-    --danger-bg: #4A1418;  --danger-text: #EE4C48;  /* severity.danger */
+    --danger-bg: #360E12;  --danger-text: #EE4C48;  /* text: severity.danger. bg: derived, 4.7:1 (the EUI #4A1418 gave 4.1:1, under WCAG AA) */
     --neutral-bg: #2B394F; --neutral-text: #E3E8F2;
     --review-bg: #152A4F;  --review-text: #8DBBFF;  /* derived */
     --warning-surface: #2A2108;  /* derived */

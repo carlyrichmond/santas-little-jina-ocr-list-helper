@@ -61,14 +61,16 @@ Projects: `chromium` (everything), `chromium-camera` (Chromium's built-in fake c
 
 Selectors go through `e2e/support/ui.ts`: roles and visible text first, so a restyle does not break tests. The transcript is found by its `.transcript` class, in that one file only.
 
-#### Known defects the suite found
+#### Defects the suite found, now fixed
 
-Two tests are marked `test.fail`. They assert the correct behaviour, so they stay green while the defect exists and turn red the day it is fixed, which is the cue to remove the annotation. Each is checked to fail for the stated reason only.
+Each started as a `test.fail` that asserted the correct behaviour, so it stayed green while the defect existed and went red when it was fixed. They are now ordinary tests.
 
-| Test | Defect |
+| Test | Defect that was fixed |
 |---|---|
-| `quality.e2e.ts`: dark scheme, "home page, with a list of every status" | The dark "Failed" badge is `#EE4C48` on `#4A1418`, a contrast of 4.1:1, where WCAG AA needs 4.5:1 |
-| `transcript.e2e.ts`: "KNOWN BUG: ... focus is lost to `<body>`" | If Save and confirm saves but the confirm then fails, the editor has closed with no focus target, so keyboard and screen-reader users lose their place |
+| `quality.e2e.ts`: dark scheme, "home page, with a list of every status" | The dark "Failed" badge was `#EE4C48` on `#4A1418`, a contrast of 4.1:1, where WCAG AA needs 4.5:1. `--danger-bg` is now `#360E12` (4.7:1) |
+| `transcript.e2e.ts`: "focus returns to Edit instead of being lost to `<body>`" | If Save and confirm saved but the confirm then failed, the editor closed with no focus target. Focus now returns to Edit. The same fix applies when a 409 hides Confirm and Edit: focus goes to Reload (`two-tabs.e2e.ts`) |
+
+A `test.fail` hides any failure, not only the one it is for, so when you use one, keep the setup in a separate test that asserts it without the annotation, and check once that the annotated test fails for the stated reason.
 
 The fake is the weak point: it can drift from Elasticsearch. The live integration tests and the live smoke test below are the check on that.
 

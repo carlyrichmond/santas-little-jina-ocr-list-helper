@@ -8,6 +8,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { getClient, LISTS_INDEX } from '../../lib/es';
+import { badge, button, transcript } from '../support/ui';
 
 test.skip(
   !process.env.ES_URL || !process.env.ES_API_KEY,
@@ -29,16 +30,16 @@ test('E20: upload, read, edit, confirm, and find the confirmed text stored in El
     await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
     id = new URL(page.url()).pathname.split('/').pop()!;
 
-    await expect(page.locator('.badge-done').first()).toHaveText('Done');
-    await expect(page.locator('.transcript')).not.toBeEmpty();
+    // Real OCR: a finished, unconfirmed list is "To review".
+    await expect(badge(page, 'To review')).toBeVisible();
+    await expect(transcript(page)).not.toBeEmpty();
 
-    await page.getByRole('button', { name: 'Edit transcript' }).click();
+    await button(page, 'Edit transcript').click();
     const editor = page.getByLabel(/Fix anything Jina misread/);
     const text = (await editor.inputValue()) + '\n\n- A smoke-test toy robot';
     await editor.fill(text);
-    await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByRole('button', { name: 'Confirm transcript' }).click();
-    await expect(page.locator('.badge-done', { hasText: 'Confirmed' })).toBeVisible();
+    await button(page, 'Save and confirm').click();
+    await expect(badge(page, 'Confirmed')).toBeVisible();
 
     const stored = await getClient().get<{ confirmed_at?: string; ocr_markdown?: string; ocr_semantic?: string }>({
       index: LISTS_INDEX,

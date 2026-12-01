@@ -183,10 +183,9 @@ test.describe('confirming', () => {
     expect(stored.confirmed_at).toBeNull();
   });
 
-  // Kept apart from the test above so that the `fail` annotation can only ever hide the focus check: whatever sets the
-  // scene is asserted, without `fail`, in that test.
-  test('E5: KNOWN BUG: if Save and confirm saves but cannot confirm, focus is lost to <body>', async ({ page }) => {
-    test.fail(true, 'the editor closes with no focus target when the confirm that follows the save fails');
+  test('E5: if Save and confirm saves but cannot confirm, focus returns to Edit instead of being lost to <body>', async ({
+    page,
+  }) => {
     await seedList(ID);
     await page.goto(`/lists/${ID}`);
     await button(page, 'Edit transcript').click();
@@ -194,7 +193,8 @@ test.describe('confirming', () => {
     await fakeEs.configure({ confirmFails: true });
     await button(page, 'Save and confirm').click();
     await expect(alerts(page)).toBeVisible();
-    // What it should be. Today focus is on <body>, so a keyboard or screen-reader user loses their place.
+    // The editor and the button that was pressed are gone, so a keyboard or screen-reader user needs a place to land.
+    await expect(button(page, 'Edit transcript')).toBeFocused();
     expect(await focusedTag(page)).not.toBe('BODY');
   });
 });

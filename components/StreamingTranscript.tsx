@@ -39,6 +39,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
   // Shown after an edit, because the server has un-confirmed the list and the person should know why the badge went.
   const [edited, setEdited] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
+  const reloadButton = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   // Set when the button the person pressed goes away (Confirm, or the editor closing), so focus can move to Edit.
   const focusEdit = useRef(false);
@@ -60,6 +61,12 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       editButton.current.focus();
     }
   }, [confirmedAt, editing, confirming]);
+
+  // The Confirm and Edit buttons go when the transcript is stale, so focus would drop to <body>: put it on the one
+  // thing that is offered, Reload.
+  useEffect(() => {
+    if (stale) reloadButton.current?.focus();
+  }, [stale]);
 
   useEffect(() => {
     if (initialStatus === 'done' && attempt === 0) return;
@@ -140,10 +147,15 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
     // Focus moves to Edit once the confirmation succeeds (see confirm), not while it is still in flight.
     const saved = await save(false);
     // Confirm the text just saved: `text` in this closure still holds the old transcript.
-    if (saved !== null) await confirm(saved);
+    if (saved !== null) await confirm(saved, true);
   }
 
-  async function confirm(textToConfirm: string = text) {
+  /**
+   * `restoreFocusOnFailure` is for a confirm that follows Save and confirm: the editor, and the button that was
+   * pressed, are already gone, so if the confirm fails focus goes back to Edit instead of being lost to <body>.
+   * A plain Confirm that fails keeps focus on its own button, which is still there.
+   */
+  async function confirm(textToConfirm: string = text, restoreFocusOnFailure = false) {
     // aria-disabled rather than disabled keeps focus on the button, so clicks are ignored here instead.
     if (confirming) return;
     setError(null);
@@ -163,6 +175,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       }
       if (!res.ok || !body?.confirmed_at) {
         setError(body?.error ?? 'Could not confirm the transcript. Please try again.');
+        if (restoreFocusOnFailure) focusEdit.current = true;
         return;
       }
       setConfirmedAt(body.confirmed_at);
@@ -170,7 +183,10 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       setEdited(false);
       focusEdit.current = true;
     } catch {
-      if (mounted.current) setError('Could not confirm the transcript. Check your connection and try again.');
+      if (mounted.current) {
+        setError('Could not confirm the transcript. Check your connection and try again.');
+        if (restoreFocusOnFailure) focusEdit.current = true;
+      }
     } finally {
       if (mounted.current) setConfirming(false);
     }
@@ -263,7 +279,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
             It was edited or read again in another tab or on another device, so it wasn&apos;t confirmed. Reload to see
             the latest text, then confirm.
           </p>
-          <button type="button" className="btn btn-fill" onClick={() => window.location.reload()}>
+          <button type="button" className="btn btn-fill" ref={reloadButton} onClick={() => window.location.reload()}>
             Reload transcript
           </button>
         </div>

@@ -46,7 +46,11 @@ describe.skipIf(!enabled)('a list and its photo (live cluster)', () => {
 
     expect(await getList(id)).toMatchObject({ child_name: 'Integration', status: 'pending' });
     expect(await getList(id)).not.toHaveProperty('image_data');
-    expect((await recentLists(100)).find((l) => l.id === id)).not.toHaveProperty('image_data');
+    // createList does not wait for a refresh (see lib/lists.ts), so search can lag: refresh so the list is searchable.
+    await getClient().indices.refresh({ index: LISTS_INDEX });
+    const listed = (await recentLists(100)).find((l) => l.id === id);
+    expect(listed, 'the new list is in the recent lists').toBeDefined();
+    expect(listed).not.toHaveProperty('image_data');
     expect(await getListImage(id)).toEqual(photo);
   }, 60_000);
 

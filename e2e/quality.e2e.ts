@@ -37,12 +37,6 @@ for (const scheme of ['light', 'dark'] as const) {
 
     // One list of every kind, so every badge colour is checked.
     test('home page, with a list of every status', async ({ page }) => {
-      if (scheme === 'dark') {
-        // KNOWN DEFECT, found by this suite: in the dark theme the "Failed" badge is #EE4C48 on #4A1418, a contrast of
-        // 4.1:1 where WCAG AA needs 4.5:1 for text this size. Raise `--danger-text` (dark) or darken `--danger-bg`.
-        // `fail` keeps the suite green and turns this test red the day it is fixed, so remove it then.
-        test.fail(true, 'dark theme: the Failed badge has a contrast of 4.1:1');
-      }
       await seedList('11111111-1111-4111-8111-111111111111', { child_name: 'Ada', status: 'done' });
       await seedList('22222222-2222-4222-8222-222222222222', { child_name: 'Ben', status: 'failed' });
       await seedList('33333333-3333-4333-8333-333333333333', {
