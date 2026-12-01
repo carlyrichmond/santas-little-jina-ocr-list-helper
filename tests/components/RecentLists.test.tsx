@@ -18,7 +18,17 @@ describe('RecentLists', () => {
     recentLists.mockResolvedValue([{ id: 'a', child_name: 'Emma', status: 'done' }]);
     render(await RecentLists());
     expect(screen.getByRole('link', { name: /Emma/ })).toHaveAttribute('href', '/lists/a');
-    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(screen.getByText('To review')).toBeInTheDocument();
+  });
+
+  it('shows Confirmed only for a list whose transcript has been confirmed', async () => {
+    recentLists.mockResolvedValue([
+      { id: 'a', child_name: 'Emma', status: 'done', confirmed_at: '2026-12-01T10:00:00Z' },
+      { id: 'b', child_name: 'Leo', status: 'done', confirmed_at: null },
+    ]);
+    render(await RecentLists());
+    expect(screen.getByRole('link', { name: /Emma/ })).toHaveTextContent('Confirmed');
+    expect(screen.getByRole('link', { name: /Leo/ })).toHaveTextContent('To review');
   });
 
   it('shows the date each list was created', async () => {

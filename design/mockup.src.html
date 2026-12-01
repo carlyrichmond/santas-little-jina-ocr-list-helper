@@ -174,6 +174,22 @@ body {
 .badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge.done { background: var(--eui-success-bg); color: var(--eui-success-text); }
+.badge.review { background: #D9E8FF; color: #1750BA; }   /* backgroundLightPrimary / textPrimary */
+.meta-line { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--eui-text-subdued); margin: 0 0 12px; }
+.meta-line svg { width: 16px; height: 16px; color: var(--eui-success-text); flex: none; }
+.callout.warning { background: #FFF7E2; border: 1px solid #FCD883; }   /* backgroundBaseWarning / borderBaseWarning */
+.callout.warning strong { color: #825803; }
+.callout .btn { margin-top: 10px; }
+.btn-row .btn-fill + .btn-fill, .btn-row .btn-base + .btn-fill { margin-left: 0; }
+.btn-row .push { margin-left: auto; }
+
+/* Review annotations (canvas only, not part of the app) */
+.pin { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #F04E98; color: #fff; font: 700 12px/1 var(--font-ui); vertical-align: middle; margin-left: 6px; flex: none; }
+.changes { background: #fff; border: 1px solid var(--eui-border); border-radius: var(--eui-radius); padding: 20px 24px; max-width: 80ch; }
+.changes h2 { font: 700 18px/1.3 var(--font-ui); color: var(--eui-text-heading); margin: 0 0 12px; }
+.changes ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.changes li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+.changes li .pin { margin: 1px 0 0; }
 .badge.processing { background: var(--eui-warning-bg); color: var(--eui-warning-text); }
 .badge.pending { background: var(--eui-neutral-bg); color: var(--eui-neutral-text); }
 .badge.failed { background: var(--eui-danger-bg); color: var(--eui-danger-text); }
@@ -248,7 +264,18 @@ textarea.field { height: auto; min-height: 18em; padding: 16px; font: 14px/1.7 v
 <div class="canvas">
   <header>
     <h1>Jina Bells: redesign mockup</h1>
-    <p>Hybrid rule: the Elastic brand drives the masthead (Developer Blue night sky, a three-colour minimal gradient, Mier B headlines). EUI Borealis tokens drive every control, text colour, status and surface below it. Same features as today: name + photo or upload, recent lists, live transcript, edit, retry, copy link.</p>
+    <p>Hybrid rule: the Elastic brand drives the masthead (Developer Blue night sky, a three-colour minimal gradient, Mier B headlines). EUI Borealis tokens drive every control, text colour, status and surface below it. Features: name + photo or upload, recent lists, live transcript, edit, retry, copy link, and confirm transcript for search.</p>
+    <section class="changes" aria-labelledby="changes-title">
+      <h2 id="changes-title">Proposed changes for the confirm step (1 Dec)</h2>
+      <ol>
+        <li><span class="pin">1</span><span>One status per list instead of two badges. "Done" becomes <strong>To review</strong> (blue) until someone confirms; only <strong>Confirmed</strong> is green. The confirmation date moves to a line under the transcript.</span></li>
+        <li><span class="pin">2</span><span>Recent lists use the same five statuses, so Santa can see which letters still need checking.</span></li>
+        <li><span class="pin">3</span><span>Editing a confirmed list warns up front that saving removes the confirmation, rather than only telling you afterwards.</span></li>
+        <li><span class="pin">4</span><span><strong>Save and confirm</strong> in the editor, so fixing a typo and confirming is one step, not two.</span></li>
+        <li><span class="pin">5</span><span>When another tab has changed the transcript, the error offers a <strong>Reload transcript</strong> button instead of only telling you to reload.</span></li>
+        <li><span class="pin">6</span><span>Plainer help text: "Only confirmed lists appear in search" instead of "stored for search".</span></li>
+      </ol>
+    </section>
   </header>
 
   <!-- ============ 1. HOME, DESKTOP ============ -->
@@ -290,14 +317,14 @@ textarea.field { height: auto; min-height: 18em; padding: 16px; font: 14px/1.7 v
         </section>
 
         <section class="panel" aria-labelledby="recent">
-          <h2 id="recent">Recent lists</h2>
+          <h2 id="recent">Recent lists<span class="pin" aria-hidden="true">2</span></h2>
           <ul class="recent">
             <li><a href="#"><span class="name">Emily</span><time>Today, 09:14</time><span class="badge processing">Reading</span></a></li>
-            <li><a href="#"><span class="name">Aarav</span><time>Today, 08:52</time><span class="badge done">Done</span></a></li>
-            <li><a href="#"><span class="name">Léa</span><time>Yesterday, 17:30</time><span class="badge done">Done</span></a></li>
+            <li><a href="#"><span class="name">Aarav</span><time>Today, 08:52</time><span class="badge review">To review</span></a></li>
+            <li><a href="#"><span class="name">Léa</span><time>Yesterday, 17:30</time><span class="badge done">Confirmed</span></a></li>
             <li><a href="#"><span class="name">Matteo</span><time>Yesterday, 16:05</time><span class="badge failed">Failed</span></a></li>
             <li><a href="#"><span class="name">Inês</span><time>28 Nov, 11:20</time><span class="badge pending">Waiting</span></a></li>
-            <li><a href="#"><span class="name">Pablo</span><time>27 Nov, 10:02</time><span class="badge done">Done</span></a></li>
+            <li><a href="#"><span class="name">Pablo</span><time>27 Nov, 10:02</time><span class="badge done">Confirmed</span></a></li>
           </ul>
         </section>
       </div>
@@ -345,7 +372,7 @@ For Christmas please can I have:
   </div>
 
   <!-- ============ 3. LIST PAGE, DONE ============ -->
-  <div class="frame-label">List page, desktop: transcript done, link copied</div>
+  <div class="frame-label">List page, desktop: transcript ready to review, link copied</div>
   <div class="frame">
     <div class="sky compact">
       <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
@@ -366,7 +393,7 @@ For Christmas please can I have:
         <section aria-labelledby="t2">
           <div class="transcript-head">
             <h2 class="section-title" id="t2">Transcript</h2>
-            <span class="badge done">Done</span>
+            <span style="display:inline-flex;align-items:center"><span class="badge review">To review</span><span class="pin" aria-hidden="true">1</span></span>
           </div>
           <div class="transcript">Dear Santa
 
@@ -374,6 +401,57 @@ My name is Emily and I am 8. I have been very good this year (mostly). I helped 
 
 For Christmas please can I have:
 - a art set with glitter pens
+- a hamster (I will look after it)
+- roller skates
+- a book about space
+
+I will leave you a mince pie and a carrot for Rudolph.
+
+Love from
+Emily xx
+
+P.S. How do you get in? We haven't got a chimney!</div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn btn-base"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>Edit transcript</button>
+            <button class="btn btn-fill">Confirm transcript</button>
+          </div>
+          <p class="help" style="text-align:right">Confirm when the transcript matches the letter. Only confirmed lists appear in search.<span class="pin" aria-hidden="true">6</span></p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 3b. LIST PAGE, CONFIRMED ============ -->
+  <div class="frame-label">List page, desktop: transcript confirmed</div>
+  <div class="frame">
+    <div class="sky compact">
+      <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+      <div class="hero">
+        <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+        <div class="list-head">
+          <h1>Emily's list</h1>
+          <button class="btn btn-ghost"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1"/></svg>Copy list link</button>
+        </div>
+      </div>
+    </div>
+    <div class="page">
+      <div class="reading">
+        <figure class="letter">
+          <img src="{{EMILY}}" alt="Emily's handwritten Christmas list">
+          <figcaption>Uploaded today at 09:14</figcaption>
+        </figure>
+        <section aria-labelledby="t3">
+          <div class="transcript-head">
+            <h2 class="section-title" id="t3">Transcript</h2>
+            <span style="display:inline-flex;align-items:center"><span class="badge done">Confirmed</span><span class="pin" aria-hidden="true">1</span></span>
+          </div>
+          <p class="meta-line"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>Confirmed on <time datetime="2026-12-01">1 Dec 2026</time>. This list appears in search.</p>
+          <div class="transcript">Dear Santa
+
+My name is Emily and I am 8. I have been very good this year (mostly). I helped Mummy decorate the tree and I learnt to ride my bike without stabilisers!
+
+For Christmas please can I have:
+- an art set with glitter pens
 - a hamster (I will look after it)
 - roller skates
 - a book about space
@@ -451,7 +529,7 @@ P.S. How do you get in? We haven't got a chimney!</div>
     </div>
 
     <div class="phone">
-      <div class="frame-label">Phone: editing the transcript</div>
+      <div class="frame-label">Phone: editing a confirmed transcript</div>
       <div class="frame">
         <div class="sky compact">
           <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
@@ -464,16 +542,54 @@ P.S. How do you get in? We haven't got a chimney!</div>
           <div class="reading">
             <section>
               <div class="transcript-head"><h2 class="section-title">Edit transcript</h2></div>
+              <div class="callout warning">
+                <strong>This list is confirmed<span class="pin" aria-hidden="true">3</span></strong>
+                <p>Saving changes removes the confirmation and takes the list out of search until you confirm again.</p>
+              </div>
               <label for="ta" class="help" style="display:block;margin:0 0 6px">Fix anything Jina misread. Your edits replace the saved transcript.</label>
               <textarea id="ta" class="field">For Christmas please can I have:
 - an art set with glitter pens
 - a hamster (I will look after it)
 - roller skates
 - a book about space</textarea>
-              <div class="btn-row" style="margin-top:12px">
-                <button class="btn btn-empty">Cancel</button>
-                <button class="btn btn-fill">Save transcript</button>
+              <div style="display:grid;gap:8px;margin-top:12px">
+                <div style="display:flex;align-items:center;gap:6px"><button class="btn btn-fill block">Save and confirm</button><span class="pin" aria-hidden="true" style="margin:0">4</span></div>
+                <button class="btn btn-base block">Save transcript</button>
+                <button class="btn btn-empty block">Cancel</button>
               </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="frame-label">Phone: transcript changed in another tab</div>
+      <div class="frame">
+        <div class="sky compact">
+          <div class="topbar"><a class="wordmark" href="#"><img src="{{JINA}}" alt="Jina">Bells</a></div>
+          <div class="hero">
+            <a class="back" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>New list</a>
+            <div class="list-head"><h1>Léa's list</h1></div>
+          </div>
+        </div>
+        <div class="page">
+          <div class="reading">
+            <section>
+              <div class="transcript-head">
+                <h2 class="section-title">Transcript</h2>
+                <span class="badge review">To review</span>
+              </div>
+              <div class="callout danger" role="alert">
+                <strong>This transcript changed somewhere else<span class="pin" aria-hidden="true">5</span></strong>
+                <p>Someone edited it in another tab or on another device, so it wasn't confirmed. Reload to see the latest text, then confirm.</p>
+                <button class="btn btn-fill">Reload transcript</button>
+              </div>
+              <div class="transcript">Cher Père Noël,
+
+Je voudrais :
+- un vélo rouge
+- des feutres</div>
             </section>
           </div>
         </div>
