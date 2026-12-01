@@ -59,6 +59,10 @@ jobs:
     name: Browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Keep this tag in step with @playwright/test in package.json (see ADR-005).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
 
     steps:
       - uses: actions/checkout@v4
@@ -70,8 +74,16 @@ jobs:
 
       - run: npm ci
 
-      - name: Install browsers
-        run: npx playwright install --with-deps chromium webkit
+      # The image bundles the browsers and their system libraries, so the job never calls apt. This is what failed
+      # before: a slow Ubuntu mirror. Fails loudly if the image tag in `container.image` and @playwright/test drift.
+      - name: Check the Playwright image matches @playwright/test
+        run: |
+          image=$(grep -o 'playwright:v[0-9.]*' .github/workflows/ci.yml | head -n1 | cut -d: -f2)
+          installed="v$(npx playwright --version | awk '{print $2}')"
+          if [ "$image" != "$installed" ]; then
+            echo "::error::The container image is $image but @playwright/test is $installed. Bump the tag in .github/workflows/ci.yml."
+            exit 1
+          fi
 
       - name: Browser tests
         run: npm run test:e2e
