@@ -22,6 +22,7 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
 - Create a list: `POST /api/lists` with `{"childName","source":"upload","image":{"base64","contentType":"image/jpeg"}}`
   (the browser always re-encodes to JPEG; `sips -s format jpeg x.png --out x.jpg` does the same).
 - Run OCR: `curl -N localhost:3000/api/lists/<id>/ocr`. Expect `event: delta` then `event: done`, then `GET /api/lists/<id>` shows `status: done`.
+- Confirm a transcript: `curl -X POST -d '{"ocr_markdown":"<exact current transcript>"}' localhost:3000/api/lists/<id>/confirm` (body required, 400 without it, 409 if the text differs from the stored one, even on an already confirmed list; confirming again with the same text returns the existing `confirmed_at`) returns `{confirmed_at}` (409 if not `done`, 404 if unknown, 502 if the embedding failed). `PATCH /api/lists/<id>` with `{"ocr_markdown"}` un-confirms it again. `GET /api/lists/<id>` shows `confirmed_at` but never `ocr_semantic`; check that in the stored document (`GET <ES_URL>/christmas-lists/_doc/<id>`). The index needs the new mapping first (`setup-es --recreate`, or an additive `PUT /christmas-lists/_mapping`).
 - Sample fixtures are in `example-lists/` (English and French transcribe well; the Hindi one does not).
 - Worth probing: a blank 1x1 image (clean "No text could be read" failure), three simultaneous OCR requests on one
   list (exactly one runs OCR, the rest return the stored result), unknown id (404), malformed JSON (400).

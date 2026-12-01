@@ -8,7 +8,7 @@ Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as pa
 
 Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
-> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The list page shows the original photo above the transcript, so you can check the OCR against it. The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
+> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The list page shows the original photo above the transcript, so you can check the OCR against it. After reading, you can edit the transcript and press **Confirm transcript**. Only a confirmed transcript is stored for vector search, in a `semantic_text` field (`ocr_semantic`) next to the lexical `ocr_markdown`, and editing a confirmed list un-confirms it and removes the stored embedding. The search route and UI are not built yet (ADR-002). The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
 
 ## Architecture
 
@@ -20,7 +20,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 - Elasticsearch 9.6+ or Elastic Cloud Serverless with EIS enabled. `document_extraction` is a technical preview, and Elastic's announcement says it is available with Enterprise subscriptions. If `GET _inference/document_extraction/.jina-reader` returns a 404, or creating your own endpoint fails with `403 Not authorized to use this model`, it isn't enabled for your organisation yet.
 - An Elasticsearch API key. The running app needs:
   - read and write access to the `christmas-lists` index
-  - the `monitor_inference` cluster privilege, to call the OCR endpoint
+  - the `monitor_inference` cluster privilege, to call the OCR endpoint and, when a transcript is confirmed, to trigger inference on the embedding endpoint. A key with narrower privileges has not been tested for the embedding step.
 
   `npm run setup-es`, `seed-toys` and `cleanup-es` need more: create and delete index access on `christmas-lists` and `toys`, write access to `toys` for seeding, and the `manage_inference` cluster privilege to create and delete endpoints. Use a separate key for these if you prefer to keep the runtime key narrow.
 
@@ -43,13 +43,13 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
    | `ES_URL` | Yes | Elasticsearch endpoint, e.g. `https://your-deployment.es.region.cloud.es.io` |
    | `ES_API_KEY` | Yes | Elasticsearch API key (see the privileges above) |
    | `ES_OCR_INFERENCE_ID` | No | `document_extraction` endpoint used for OCR. Defaults to the preconfigured `.jina-reader`. |
-   | `ES_EMBED_INFERENCE_ID` | No | `embedding` endpoint for toy search. Defaults to `santa-embed`, which `setup-es` creates with `jina-embeddings-v5-omni-nano`. You can instead point it at the preconfigured `.jina-embeddings-v5-omni-nano`. |
+   | `ES_EMBED_INFERENCE_ID` | No | Embedding endpoint for the confirmed transcripts (`ocr_semantic`) and toy search. Defaults to the preconfigured `.jina-embeddings-v5-text-small` (`text_embedding`, 1024 dimensions). A custom ID that doesn't start with `.` is created by `setup-es` as an `embedding` endpoint with `jina-embeddings-v5-omni-nano`, and any preconfigured endpoint, such as `.jina-embeddings-v5-omni-nano`, works too. |
 
    The OCR variables only matter once you run the app. Check which endpoints your deployment has with `GET _inference` in Kibana Dev Tools.
 
    Variables already exported in your shell take precedence over `.env`, because Node's `--env-file` and Next.js don't override them. If a script or the app talks to the wrong cluster after you change `.env`, check `printenv ES_URL` and `unset` any stale values.
 
-3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `-- --recreate`. That rebuilds both indices and deletes every list and photo, after asking you to confirm with Y or N (`--yes` skips the prompt):
+3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `-- --recreate`. The `christmas-lists` mapping now has `confirmed_at` and `ocr_semantic`. **After updating to this version, an existing `christmas-lists` index must be rebuilt with `npm run setup-es -- --recreate` (this deletes every list). Until then, saving an edit and confirming a transcript fail.** `setup-es` warns when it finds an older mapping but does not change it. It also needs the embedding endpoint: `setup-es` refuses to create the lists index without it. That rebuilds both indices and deletes every list and photo, after asking you to confirm with Y or N (`--yes` skips the prompt):
 
    ```bash
    npm run setup-es

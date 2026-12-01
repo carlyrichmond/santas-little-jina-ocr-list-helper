@@ -2,7 +2,7 @@
 
 [Back to the architecture overview](ARCHITECTURE.md)
 
-**Status:** Proposed
+**Status:** Proposed. The storage step (action items 1 and 2) is implemented, as amended below. Search (items 3 and 4) is not. The owner decides when to accept it.
 **Date:** 2026-11-30
 **Deciders:** Carly Richmond
 
@@ -23,9 +23,9 @@ In Elasticsearch terms, `semantic_text` is the field type and `semantic` is the 
 
 - **Demo scale, disposable data.** The indices can be deleted and recreated with `setup-es --recreate`. There are no existing lists to migrate, so no backfill script and no "add the field to an existing index" logic.
 - **`semantic_text` does not serve lexical search.** It stores embeddings of the text, not an inverted index, so BM25 and exact-term matching need a separate `text` field. I have not tested lexical queries against a `semantic_text` field. Treat this as an assumption.
-- **A single write is acceptable.** The embedding is produced in the same write that stores the transcript. If the embedding service is down, that write fails, the list is marked failed and a retry runs paid OCR again. That risk is accepted for a demo.
+- **Embedding on confirmation.** Only a transcript a person has confirmed is embedded, in its own write. If the embedding service is down, that write fails, the transcript is untouched and the person can press Confirm again. OCR is not re-run. (As amended below. The original assumption was a single write with `copy_to`, which would have failed the write that saves a finished list.)
 - **The lists are multilingual handwriting.** The sample lists cover English, French, Spanish, Italian, Portuguese and Hindi, so semantic search has to work across languages.
-- **Transcripts can be corrected.** The UI lets a person edit the transcript, and an edit should update the search index.
+- **Transcripts can be corrected.** The UI lets a person edit the transcript, and an edit un-confirms the list and removes its stored embedding, and confirming again embeds the corrected text.
 
 ## Decision
 
@@ -33,11 +33,12 @@ Store the OCR transcript twice, in two fields, in `christmas-lists`:
 
 | Field | Type | Purpose |
 |---|---|---|
-| `ocr_markdown` | `text` | Lexical search (BM25) and exact terms such as names and brands. Also what the UI shows and edits. Copies into `ocr_semantic` via `copy_to`. |
-| `ocr_semantic` | `semantic_text` | Vector search. `inference_id` comes from `ES_EMBED_INFERENCE_ID`. |
+| `ocr_markdown` | `text` | Lexical search (BM25) and exact terms such as names and brands. Also what the UI shows and edits. It is not copied into `ocr_semantic`: that field is written only when a person confirms the transcript. |
+| `ocr_semantic` | `semantic_text` | Vector search. `inference_id` comes from `ES_EMBED_INFERENCE_ID`. Written only on confirmation. |
+| `confirmed_at` | `date` | When a person confirmed the transcript. Absent or null means not confirmed. |
 
 - **Embedding model:** `.jina-embeddings-v5-text-small`, named explicitly in the mapping. It is a preconfigured `text_embedding` endpoint with 1024 dimensions, so no custom endpoint has to be created. On this cluster it is also what a `semantic_text` field resolves to when you give no `inference_id`.
-- **Write path:** one write, using `copy_to`. A corrected transcript is re-embedded automatically.
+- **Write path:** no `copy_to`. `confirmList` writes `ocr_semantic` and `confirmed_at` in one guarded update when a person confirms. An edit clears both, so a corrected transcript is embedded again only when it is confirmed again.
 - **Search:** semantic search by default, with lexical and hybrid (`rrf`) modes, and an optional rerank stage (`.jina-reranker-v3`).
 - **Image embeddings: not adopted.** The image stays a stored photo. If OCR failures for a script that matters become a real problem, a separate `dense_vector` field is the follow-up (see Consequences).
 - **Migration:** none. Recreate the indices.
@@ -49,9 +50,9 @@ Store the OCR transcript twice, in two fields, in `christmas-lists`:
 | Dimension | Assessment |
 |-----------|------------|
 | Complexity | Low: one extra field and the `semantic` query. Chunking, inference and query-time embedding are handled by Elasticsearch |
-| Cost | One embedding call per list, and one per transcript edit |
+| Cost | One embedding call per confirmation (not per OCR write or edit) |
 | Quality | Good wherever OCR is good. Bounded by OCR quality |
-| Benefits from human edits | Yes |
+| Benefits from human edits | Yes, once the corrected transcript is confirmed |
 
 **Pros:** Simplest to build and operate. Uses the transcript the UI already shows and lets people correct. Keeps exact-match search for names and brands. No custom endpoint to create.
 **Cons:** Inherits every OCR mistake. A list whose OCR came out as gibberish is invisible to it until someone corrects the transcript.
@@ -152,7 +153,7 @@ The same eight lists, `semantic` queries only, on every Jina text-capable endpoi
 
 For text-heavy lists, which is what this app handles, the transcript is the better signal. It costs less to build, benefits from correction and uses machinery Elasticsearch provides. The image signal wins only where OCR fails or where the answer is a drawing. In this corpus that was one list of eight, but it shows how an OCR failure makes a list unsearchable.
 
-The decision rests on build effort now against robustness later. Adding image vectors in the first release means taking on the complexity of option B for a benefit that is currently one list. Leaving them out keeps the first release small, and a person can correct a bad transcript, which re-embeds the text. Adding the image signal later needs a new field, one inference call in the write path and one more retriever, so deferring it is cheap.
+The decision rests on build effort now against robustness later. Adding image vectors in the first release means taking on the complexity of option B for a benefit that is currently one list. Leaving them out keeps the first release small, and a person can correct a bad transcript and confirm it, which embeds the text. Adding the image signal later needs a new field, one inference call in the write path and one more retriever, so deferring it is cheap.
 
 The separate lexical field is needed because `semantic_text` is not assumed to serve lexical queries, and it costs nothing extra because the transcript is already stored as `text`.
 
@@ -160,18 +161,43 @@ Rank fusion alone did not outperform the best single signal here. I would not as
 
 ## Consequences
 
-- **Easier:** search over transcripts, including corrected ones, with one extra field and the `semantic` query. No custom endpoint to create, because the preconfigured one is used. The `toys` index can share the same endpoint, so list wishes and toys live in one vector space for the planned toy matching.
-- **Harder:** lists whose OCR fails, such as the Hindi example, are invisible to search until someone corrects the transcript. A failed embedding fails the write that saves a finished list (accepted above).
+- **Easier:** search over transcripts, including confirmed and corrected ones, with one extra field and the `semantic` query. No custom endpoint to create, because the preconfigured one is used. The `toys` index can share the same endpoint, so list wishes and toys live in one vector space for the planned toy matching.
+- **Harder:** lists whose OCR fails, such as the Hindi example, are invisible to search until someone corrects the transcript. A failed embedding fails only the confirm write, not the one that saves the transcript, and the person can retry. Lists are not searchable semantically until someone confirms them.
 - **Changes with the model:** switching from `omni-nano` to `text-small` means recreating the `toys` index, because its `semantic_text` field is tied to the endpoint.
 - **Revisit:** add a `dense_vector` image field when OCR failures for a script that matters become a real problem. Re-run these experiments on a larger corpus. Check whether a partial update re-embeds an unchanged transcript, and whether semantic highlighting works for snippets. Neither was verified. Test the assumption that `semantic_text` cannot serve lexical search. Consider a language-aware analyzer for the lexical field if the lists are mostly one non-English language.
 - **Unmeasured:** real inference cost per list and per query.
 
 ## Action items
 
-1. [ ] Add `ocr_semantic` (`semantic_text`, `inference_id` from `ES_EMBED_INFERENCE_ID`) to the `christmas-lists` mapping in `setup-es.ts`, with `copy_to` from `ocr_markdown`. Apply it with `setup-es --recreate`. No migration or backfill.
-2. [ ] Change the default embedding endpoint to the preconfigured `.jina-embeddings-v5-text-small` in `lib/es.ts` and `.env.example`. Make `setup-es` fail early if the endpoint is missing, because index creation does not check it. Recreate the `toys` index.
+1. [x] Add `ocr_semantic` (`semantic_text`, `inference_id` from `ES_EMBED_INFERENCE_ID`) to the `christmas-lists` mapping in `setup-es.ts`. Apply it with `setup-es --recreate`. No migration or backfill. *Done, with embedding on confirmation instead of the original plan to `copy_to` from `ocr_markdown` (see the amendment): the field is written only by `confirmList`, together with a new `confirmed_at` date field.*
+2. [x] Change the default embedding endpoint to the preconfigured `.jina-embeddings-v5-text-small` in `lib/es.ts` and `.env.example`. Make `setup-es` fail early if the endpoint is missing, because index creation does not check it. Recreate the `toys` index. *Done: the default is in `lib/es.ts` and `.env.example`, `setup-es` looks the endpoint up by ID alone, and it will not create the lists index when the endpoint is not ready.*
 3. [ ] Add a `GET /api/search` route with `semantic`, `lexical` and `hybrid` modes and an optional rerank.
 4. [ ] Add a search box and results to the home page.
 5. [ ] Tests: unit for the query builder and the search route, component tests for the UI, and an opt-in live test that checks lexical, semantic and cross-lingual queries against known expectations.
 6. [ ] Update the README, `ARCHITECTURE.md` and `TESTING.md`.
 7. [ ] Save the evaluation script and ground truth so the experiments can be re-run on a larger corpus.
+
+## Amendment (2026-11-30): embed on confirmation, not on every write
+
+**What changed.** The decision originally used `copy_to` from `ocr_markdown` into `ocr_semantic`, so every write of the transcript was embedded: OCR finishing and every edit. The requirement is now that only a transcript a person has confirmed is embedded. So there is **no `copy_to`**. The sections above (assumptions, decision, option A, consequences and action items) were edited to match, and this amendment records why. After OCR, a person edits the transcript and presses "Confirm transcript". Only then does `POST /api/lists/{id}/confirm` write `ocr_semantic` (the text it just read) and `confirmed_at` in one update. `ocr_markdown` is the working transcript and stays `text`, for lexical search and for the UI.
+
+**Why.** Draft OCR text, which can be wrong (see the Hindi list), would otherwise be searchable. Embedding only confirmed text also avoids paying for an embedding on every draft.
+
+**What this means**
+
+- **Edits un-confirm.** Saving an edit sets `confirmed_at` to null and removes `ocr_semantic` in the same update (a scripted `ctx._source.remove('ocr_semantic')`). Verified on a throwaway index with a `semantic` query: both removing the field and setting it to `null` stopped the document matching, and the removal also leaves no `ocr_semantic` key in the source, so removal is used. An unconfirmed list is not in vector search.
+- **The accepted risk improves.** Previously a failed embedding failed the write that saved a finished list, and a retry ran paid OCR again. Now the transcript is saved by the OCR write and the edit write, with no embedding involved. Only the separate confirm write can fail on the embedding. The transcript is untouched and the person can press Confirm again.
+- **Races.** The confirm write is guarded by `if_seq_no` and `if_primary_term` from its read, so an edit that lands in between returns 409 rather than embedding stale text.
+- **API.** `ocr_semantic` is never returned by any API. `confirmed_at` is.
+- **Existing lists** have no `confirmed_at`, so they are unconfirmed and are not searchable semantically until confirmed. The new mapping only takes effect after `setup-es --recreate`.
+- **Confirm is bound to the displayed text.** The confirm request carries the transcript the person is looking at, and is refused with 409 if the stored text differs (an edit from another tab). This applies to an already confirmed list too: confirming it with different text than is stored is refused with the same 409 `changed`, so a stale tab is never told its text is confirmed. Confirming again with the same text stays idempotent. The person must reload to see the latest text.
+- **Accepted risk: the stale OCR write.** An orphaned OCR run that finishes long after its claim went stale could overwrite `ocr_markdown` of a list that was confirmed in the meantime. That needs the 150 s stale threshold to pass while `maxDuration` is 120 s, so it is practically impossible and is accepted, not fixed.
+- **Accepted risk: no migration.** An existing `christmas-lists` index has a strict mapping without the new fields, so editing and confirming fail until it is rebuilt with `setup-es --recreate`, which deletes every list. `setup-es` warns about an older mapping but does not block.
+
+## Change log
+
+| Date | Change | Status after |
+|---|---|---|
+| 2026-11-30 | ADR proposed. | Proposed |
+| 2026-11-30 | Storage step implemented (action items 1 and 2) with embedding on confirmation instead of `copy_to`: `confirmed_at` and `ocr_semantic` fields, `POST /api/lists/{id}/confirm`, edits un-confirm, default embedding endpoint `.jina-embeddings-v5-text-small`, `setup-es` fails early without the endpoint. Search is not built. | Proposed |
+| 2026-12-01 | Revised after an independent review, then tested live. Confirm is bound to the text the person saw (the request carries it, and a difference gives 409 even for an already confirmed list), a concurrent confirm is re-read once so the loser sees success, a failed edit save gives a clear 502, `setup-es` warns (without failing) when an existing lists index lacks the new fields and no migration is added, and the screen-reader announcement and focus handling were fixed. Accepted risks are recorded in the amendment. Search is still not built. | Proposed |

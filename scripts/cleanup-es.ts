@@ -11,7 +11,7 @@ const keepEndpoints = args.has('--keep-endpoints');
 const assumeYes = args.has('--yes');
 
 const indices = [LISTS_INDEX, TOYS_INDEX];
-// Delete order matters: the toys index references the embedding endpoint, so indices go first.
+// Delete order matters: both indices reference the embedding endpoint (semantic_text), so indices go first.
 // Preconfigured endpoints (leading ".") are managed by Elastic and can't be deleted.
 const { deletable: endpoints, skipped } = splitEndpoints([
   { taskType: 'document_extraction', id: OCR_INFERENCE_ID },

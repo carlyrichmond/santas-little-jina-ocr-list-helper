@@ -4,7 +4,7 @@ let client: Client | undefined;
 
 // EIS inference endpoint IDs
 export const OCR_INFERENCE_ID = process.env.ES_OCR_INFERENCE_ID ?? '.jina-reader';
-export const EMBED_INFERENCE_ID = process.env.ES_EMBED_INFERENCE_ID ?? 'santa-embed';
+export const EMBED_INFERENCE_ID = process.env.ES_EMBED_INFERENCE_ID ?? '.jina-embeddings-v5-text-small';
 
 // Elasticsearch indices
 export const LISTS_INDEX = 'christmas-lists';

@@ -20,4 +20,12 @@ export const CreateListBody = z.object({
 
 export const PatchListBody = z.object({ ocr_markdown: z.string().max(100_000) });
 
+/** The transcript the person is looking at when they confirm. Non-blank: there is nothing to store otherwise. */
+export const ConfirmListBody = z.object({
+  ocr_markdown: z
+    .string()
+    .max(100_000)
+    .refine((t) => t.trim().length > 0),
+});
+
 export type CreateListBody = z.infer<typeof CreateListBody>;

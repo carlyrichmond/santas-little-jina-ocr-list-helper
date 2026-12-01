@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CreateListBody } from './validation';
+import { ConfirmListBody, CreateListBody } from './validation';
 
 const image = { base64: 'AAAA', contentType: 'image/jpeg' };
 
@@ -25,5 +25,24 @@ describe('CreateListBody', () => {
   it('defaults source to upload and accepts camera', () => {
     expect(CreateListBody.parse({ childName: 'Emma', image }).source).toBe('upload');
     expect(CreateListBody.parse({ childName: 'Emma', image, source: 'camera' }).source).toBe('camera');
+  });
+});
+
+describe('ConfirmListBody', () => {
+  it('accepts the transcript as displayed, keeping it exactly as sent', () => {
+    expect(ConfirmListBody.parse({ ocr_markdown: '- a bike\n' }).ocr_markdown).toBe('- a bike\n');
+    expect(ConfirmListBody.safeParse({ ocr_markdown: 'x'.repeat(100_000) }).success).toBe(true);
+  });
+
+  it.each([
+    ['a missing field', {}],
+    ['a non-string', { ocr_markdown: 5 }],
+    ['null', { ocr_markdown: null }],
+    ['an empty string', { ocr_markdown: '' }],
+    ['whitespace only', { ocr_markdown: ' \n\t ' }],
+    ['over 100000 characters', { ocr_markdown: 'x'.repeat(100_001) }],
+    ['no body at all', null],
+  ])('rejects %s', (_why, body) => {
+    expect(ConfirmListBody.safeParse(body).success).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StreamingTranscript from '@/components/StreamingTranscript';
@@ -124,6 +124,369 @@ describe('StreamingTranscript', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.getByText('- a bike')).toBeInTheDocument();
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+  describe('confirming', () => {
+    const fetchMock = vi.fn();
+    const when = '2026-11-30T10:00:00.000Z';
+    beforeEach(() => {
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+    });
+    const respond = (ok: boolean, body: unknown) => ({ ok, json: () => Promise.resolve(body) });
+    const confirmButton = () => screen.queryByRole('button', { name: /Confirm(ing)?/ });
+
+    it('offers to confirm a finished, unconfirmed transcript', () => {
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+    });
+
+    it.each(['pending', 'processing', 'failed'] as const)('does not offer to confirm a %s list', (status) => {
+      render(<StreamingTranscript id="abc" initialText="" initialStatus={status} />);
+      expect(confirmButton()).not.toBeInTheDocument();
+    });
+
+    it('does not offer to confirm a list that is already confirmed, and shows the badge', () => {
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      expect(confirmButton()).not.toBeInTheDocument();
+      expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+      expect(screen.getByText(/Confirmed/).querySelector('time')).toHaveAttribute('datetime', when);
+    });
+
+    it('does not offer to confirm after the transcript has been read from a stream until it is done', () => {
+      render(<StreamingTranscript id="abc" initialText="" initialStatus="pending" />);
+      expect(confirmButton()).not.toBeInTheDocument();
+      source().emit('done', { text: 'Dear Santa' });
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeInTheDocument();
+    });
+
+    it('posts to the confirm route and then shows the badge instead of the button', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(fetchMock).toHaveBeenCalledWith('/api/lists/abc/confirm', expect.objectContaining({ method: 'POST' }));
+      expect(await screen.findByText(/Confirmed/)).toBeInTheDocument();
+      expect(screen.getByText(/Confirmed/).querySelector('time')).toHaveAttribute('datetime', when);
+      expect(confirmButton()).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('disables the button and says "Confirming…" while the request is in flight, so it cannot be sent twice', async () => {
+      let finish!: (v: unknown) => void;
+      fetchMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      const busy = screen.getByRole('button', { name: 'Confirming…' });
+      expect(busy).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(busy);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await act(async () => finish(respond(true, { confirmed_at: when })));
+      expect(await screen.findByText(/Confirmed/)).toBeInTheDocument();
+    });
+
+    it('shows the server error in an alert and lets the person try again', async () => {
+      fetchMock.mockResolvedValueOnce(
+        respond(false, { error: 'Could not store the transcript for search. Please try again.' }),
+      );
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not store the transcript for search');
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+      expect(screen.getByText('- a bike')).toBeInTheDocument();
+
+      fetchMock.mockResolvedValueOnce(respond(true, { confirmed_at: when }));
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      expect(await screen.findByText(/Confirmed/)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows a generic alert when the response is not JSON or carries no message', async () => {
+      fetchMock.mockResolvedValue({ ok: false, json: () => Promise.reject(new SyntaxError('bad json')) });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm the transcript');
+      expect(confirmButton()).toHaveTextContent('Confirm transcript');
+    });
+
+    it('does not show a badge when a 200 response has no confirmed_at', async () => {
+      fetchMock.mockResolvedValue(respond(true, {}));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
+    });
+
+    it('shows a generic alert on a network failure and the button is usable again', async () => {
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm the transcript');
+      expect(screen.getByRole('alert')).not.toHaveTextContent('Failed to fetch');
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+    });
+
+    it('returns to unconfirmed after saving an edit, with a note about why', async () => {
+      fetchMock.mockResolvedValue({ ok: true });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      expect(confirmButton()).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.type(screen.getByRole('textbox'), ' and a drum');
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+
+      expect(await screen.findByText('Edited. Confirm again to store it for search.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+      expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the confirmation when saving an edit fails, because the server has not changed anything', async () => {
+      fetchMock.mockResolvedValue({ ok: false });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not save your edits');
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+    });
+
+    it('can be confirmed again after an edit', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.type(screen.getByRole('textbox'), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+
+      fetchMock.mockResolvedValueOnce(respond(true, { confirmed_at: '2026-12-01T10:00:00.000Z' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByText(/Confirmed/)).toBeInTheDocument();
+      expect(screen.queryByText(/Edited\. Confirm again/)).not.toBeInTheDocument();
+    });
+
+    it('confirms exactly the text on screen: the POST body is the displayed transcript', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText={'- a bike\n'} initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST' });
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ocr_markdown: '- a bike\n' });
+    });
+
+    it('sends the text of an edit saved earlier, not the text the page loaded with', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      const box = screen.getByRole('textbox');
+      await userEvent.clear(box);
+      await userEvent.type(box, '- a red bike');
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+
+      fetchMock.mockResolvedValueOnce(respond(true, { confirmed_at: when }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm transcript' }));
+
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/lists/abc/confirm');
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ocr_markdown: '- a red bike' });
+    });
+
+    it('sends the text streamed from OCR when the list was not done on load', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText="" initialStatus="pending" />);
+      source().emit('done', { text: 'Dear Santa' });
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ocr_markdown: 'Dear Santa' });
+    });
+
+    it('while confirming, keeps focus on the busy button, ignores a second click and disables Edit', async () => {
+      let finish!: (v: unknown) => void;
+      fetchMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      const busy = screen.getByRole('button', { name: 'Confirming…' });
+      expect(busy).toHaveFocus();
+      expect(screen.getByRole('button', { name: /Edit transcript/ })).toBeDisabled();
+
+      await userEvent.click(busy);
+      await userEvent.keyboard('{Enter}');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await act(async () => finish(respond(true, { confirmed_at: when })));
+      expect(screen.getByRole('button', { name: /Edit transcript/ })).toBeEnabled();
+    });
+
+    it('announces the confirmation in a status region, which is empty before', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Transcript confirmed'));
+    });
+
+    it('announces nothing on first render of an already confirmed list: the region exists but is empty', () => {
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+    });
+
+    it('announces only what happened in this session: nothing again after Edit then Cancel', async () => {
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByText(/Confirmed/)).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('has the status region in the editing view as well as the normal view, so it is never remounted', async () => {
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      expect(screen.getByRole('status')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+
+    it('clears the announcement when the editor is opened, and does not bring it back after cancelling', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Transcript confirmed'));
+
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('stays silent after an edit is saved on a confirmed list (the note is shown instead)', async () => {
+      fetchMock.mockResolvedValue({ ok: true });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.type(screen.getByRole('textbox'), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+      await screen.findByText('Edited. Confirm again to store it for search.');
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('announces again after confirming a second time following an edit', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true });
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" initialConfirmedAt={when} />);
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      await userEvent.type(screen.getByRole('textbox'), '!');
+      await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+      fetchMock.mockResolvedValueOnce(respond(true, { confirmed_at: when }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm transcript' }));
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Transcript confirmed'));
+    });
+
+    it('moves focus to Edit transcript when the Confirm button goes away, so focus is not lost to the page', async () => {
+      fetchMock.mockResolvedValue(respond(true, { confirmed_at: when }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      await screen.findByText(/Confirmed/);
+      expect(screen.getByRole('button', { name: /Edit transcript/ })).toHaveFocus();
+    });
+
+    it('leaves focus alone when confirming fails: the button is still there', async () => {
+      fetchMock.mockResolvedValue(respond(false, { error: 'nope' }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      await screen.findByRole('alert');
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toHaveFocus();
+    });
+
+    it('tells the person to reload when the server says the transcript changed since they loaded it', async () => {
+      const message = 'The transcript has changed since you loaded it. Reload the page to see the latest text.';
+      fetchMock.mockResolvedValue(respond(false, { error: message }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeEnabled();
+    });
+
+    it('clears an earlier error when the editor is opened', async () => {
+      fetchMock.mockResolvedValue(respond(false, { error: 'Could not store the transcript for search.' }));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('ignores a response that arrives after the component has gone, and logs no error', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let finish!: (v: unknown) => void;
+      fetchMock.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const { unmount } = render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      unmount();
+      await act(async () => finish(respond(true, { confirmed_at: when })));
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    describe('the confirmed date', () => {
+      const originalTz = process.env.TZ;
+      afterEach(() => {
+        if (originalTz === undefined) delete process.env.TZ;
+        else process.env.TZ = originalTz;
+      });
+
+      it.each(['UTC', 'Pacific/Auckland', 'America/Los_Angeles'])(
+        'is the UTC day, in en-GB, whatever the time zone of the browser (%s)',
+        (tz) => {
+          process.env.TZ = tz;
+          // 23:30 UTC on 30 November is already 1 December in Auckland and still 30 November in Los Angeles.
+          render(
+            <StreamingTranscript
+              id="abc"
+              initialText="- a bike"
+              initialStatus="done"
+              initialConfirmedAt="2026-11-30T23:30:00.000Z"
+            />,
+          );
+          const time = screen.getByText('30 Nov 2026');
+          expect(time.tagName).toBe('TIME');
+          expect(time).toHaveAttribute('datetime', '2026-11-30T23:30:00.000Z');
+        },
+      );
+
+      it('rolls over to the next UTC day just after midnight UTC', () => {
+        process.env.TZ = 'America/Los_Angeles';
+        render(
+          <StreamingTranscript
+            id="abc"
+            initialText="- a bike"
+            initialStatus="done"
+            initialConfirmedAt="2026-12-01T00:30:00.000Z"
+          />,
+        );
+        expect(screen.getByText('1 Dec 2026')).toBeInTheDocument();
+      });
+    });
+
+    it('clears the confirmation when the OCR is retried', async () => {
+      render(<StreamingTranscript id="abc" initialText="" initialStatus="pending" />);
+      source().emit('error', { error: 'Could not read the list. Please try again.' });
+      await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(confirmButton()).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Confirmed/)).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
     });
   });
 });

@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const lists = vi.hoisted(() => ({
   createList: vi.fn(),
   recentLists: vi.fn(),
   getList: vi.fn(),
   getListImage: vi.fn(),
-  updateList: vi.fn(),
+  saveTranscript: vi.fn(),
 }));
 vi.mock('@/lib/lists', () => lists);
 
@@ -93,14 +93,67 @@ describe('PATCH /api/lists/[id]', () => {
     lists.getList.mockResolvedValue({ status: 'done' });
     const res = await PATCH(patch({ ocr_markdown: '- a bike' }), ctx());
     expect(res.status).toBe(200);
-    expect(lists.updateList).toHaveBeenCalledWith('abc', { ocr_markdown: '- a bike' });
+    expect(lists.saveTranscript).toHaveBeenCalledWith('abc', '- a bike');
+  });
+
+  it('saves through saveTranscript, which also un-confirms the list', async () => {
+    lists.getList.mockResolvedValue({ status: 'done', confirmed_at: '2026-11-30T10:00:00.000Z' });
+    await PATCH(patch({ ocr_markdown: 'new' }), ctx());
+    expect(lists.saveTranscript).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not save when the list is pending or failed either', async () => {
+    for (const status of ['pending', 'failed']) {
+      lists.getList.mockResolvedValue({ status });
+      expect((await PATCH(patch({ ocr_markdown: 'x' }), ctx())).status).toBe(409);
+    }
+    expect(lists.saveTranscript).not.toHaveBeenCalled();
+  });
+
+  describe('when Elasticsearch fails', () => {
+    let errorSpy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => errorSpy.mockRestore());
+
+    const expectGeneric502 = async (res: Response, failure: Error) => {
+      expect(res.status).toBe(502);
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ error: 'Could not save your edits. Please try again.' });
+      expect(text).not.toContain(failure.message);
+      expect(errorSpy).toHaveBeenCalledWith(expect.any(String), failure);
+    };
+
+    it('returns 502 when reading the list fails, with the real error only in the log', async () => {
+      const failure = new Error('connect ECONNREFUSED https://internal.example:9243');
+      lists.getList.mockRejectedValue(failure);
+      await expectGeneric502(await PATCH(patch({ ocr_markdown: 'x' }), ctx()), failure);
+      expect(lists.saveTranscript).not.toHaveBeenCalled();
+    });
+
+    it('returns 502 when saving fails (for example an index without the confirm fields)', async () => {
+      const failure = new Error('strict_dynamic_mapping_exception: dynamic introduction of [confirmed_at]');
+      lists.getList.mockResolvedValue({ status: 'done' });
+      lists.saveTranscript.mockRejectedValue(failure);
+      await expectGeneric502(await PATCH(patch({ ocr_markdown: 'x' }), ctx()), failure);
+    });
+
+    it('still answers 404, 409 and 400 as before, without logging an error', async () => {
+      lists.getList.mockResolvedValueOnce(null);
+      expect((await PATCH(patch({ ocr_markdown: 'x' }), ctx())).status).toBe(404);
+      lists.getList.mockResolvedValueOnce({ status: 'processing' });
+      expect((await PATCH(patch({ ocr_markdown: 'x' }), ctx())).status).toBe(409);
+      expect((await PATCH(patch('{nope'), ctx())).status).toBe(400);
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('returns 409 while the list is still being read, so an edit is not overwritten', async () => {
     lists.getList.mockResolvedValue({ status: 'processing' });
     const res = await PATCH(patch({ ocr_markdown: 'x' }), ctx());
     expect(res.status).toBe(409);
-    expect(lists.updateList).not.toHaveBeenCalled();
+    expect(lists.saveTranscript).not.toHaveBeenCalled();
   });
 
   it('returns 400 for a bad body and 404 for a missing list', async () => {

@@ -32,7 +32,12 @@ export default async function ListPage({ params }: { params: Promise<{ id: strin
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`/api/lists/${id}/image`} alt={`${list.child_name}'s Christmas list`} />
           </figure>
-          <StreamingTranscript id={id} initialText={list.ocr_markdown ?? ''} initialStatus={list.status} />
+          <StreamingTranscript
+            id={id}
+            initialText={list.ocr_markdown ?? ''}
+            initialStatus={list.status}
+            initialConfirmedAt={list.confirmed_at}
+          />
         </div>
       </div>
     </>

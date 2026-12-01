@@ -37,12 +37,12 @@ describe('index names', () => {
 });
 
 describe('EIS inference ID defaults', () => {
-  it('uses the preconfigured Jina Reader endpoint and the santa-embed endpoint by default', async () => {
+  it('uses the preconfigured Jina Reader endpoint and the preconfigured text embedding endpoint by default', async () => {
     vi.stubEnv('ES_OCR_INFERENCE_ID', undefined as never);
     vi.stubEnv('ES_EMBED_INFERENCE_ID', undefined as never);
     const es = await import('./es');
     expect(es.OCR_INFERENCE_ID).toBe('.jina-reader');
-    expect(es.EMBED_INFERENCE_ID).toBe('santa-embed');
+    expect(es.EMBED_INFERENCE_ID).toBe('.jina-embeddings-v5-text-small');
   });
 
   it('has no extraction endpoint setting: nothing used it, so it was removed', async () => {

@@ -33,14 +33,14 @@ C4Container
 
   System_Boundary(app, "JinaBells (Next.js 16, Node runtime)") {
     Container(ui, "PWA UI", "React 19, App Router", "Camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
-    Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, serve image, claim and run OCR, relay the stream as SSE, patch transcript")
+    Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, serve image, claim and run OCR, relay the stream as SSE, patch transcript, confirm transcript")
   }
 
   System_Boundary(elastic, "Elastic deployment (9.6+ or Serverless)") {
-    ContainerDb(lists, "christmas-lists", "Elasticsearch index", "child_name, status, ocr_markdown, image_data (base64) and image_content_type, items (planned). One document per list, photo included. The photo is never returned with the list")
+    ContainerDb(lists, "christmas-lists", "Elasticsearch index", "child_name, status, ocr_markdown, confirmed_at, ocr_semantic (semantic_text, written only on confirm), image_data (base64) and image_content_type, items (planned). One document per list, photo included. The photo is never returned with the list")
     ContainerDb(toys, "toys (planned)", "Elasticsearch index", "Toy catalog with semantic_text field")
     Container(ocr, "document_extraction endpoint", "EIS: .jina-reader (jina-ocr-v1)", "Image to Markdown transcript, streamed")
-    Container(embed, "embedding endpoint", "EIS: jina-embeddings-v5-omni-nano", "Embeddings for toy matching (planned flow)")
+    Container(embed, "embedding endpoint", "EIS: .jina-embeddings-v5-text-small (default)", "Embeds confirmed transcripts (ocr_semantic) and toys (planned flow)")
   }
 
   System_Boundary(tooling, "Setup tooling (run by the developer, not part of the app flow)") {
@@ -48,7 +48,7 @@ C4Container
   }
 
   Rel(santa, ui, "Uses", "HTTPS")
-  Rel(ui, api, "POST /api/lists, GET image, PATCH transcript", "JSON")
+  Rel(ui, api, "POST /api/lists, GET image, PATCH transcript, POST confirm", "JSON")
   Rel(ui, api, "GET /api/lists/{id}/ocr", "SSE (EventSource)")
   Rel(api, lists, "index, get, update (optimistic concurrency), search", "@elastic/elasticsearch, API key")
   Rel(api, ocr, "POST /_inference/document_extraction/{id}/_stream", "Base64 image in, SSE out")
@@ -56,6 +56,7 @@ C4Container
   Rel(setup, embed, "Create endpoint", "REST")
   Rel(setup, lists, "Create mappings, delete on cleanup", "REST")
   Rel(setup, toys, "Create mappings, seed sample toys", "REST")
+  Rel(lists, embed, "semantic_text inference when a transcript is confirmed", "internal")
   Rel(toys, embed, "semantic_text inference at index and query time", "internal")
 
   UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="3")
@@ -67,7 +68,9 @@ C4Container
 2. The list page opens an `EventSource` on `/api/lists/{id}/ocr`, and shows the original photo above the transcript so the two can be compared. The photo is served by its own route, never returned with the list.
 3. The handler claims the list (`pending` to `processing`) using `if_seq_no` and `if_primary_term`, so only one request runs OCR. The claim reads only the small list fields, never the photo.
 4. Now that it holds the claim, it reads just the two photo fields from the document (not before, so a request that loses the race never reads them) and sends the photo to the `document_extraction` endpoint as base64.
-5. It relays the stream to the browser as `delta` events, then stores the transcript and sets status `done`.
+5. It relays the stream to the browser as `delta` events, then stores the transcript and sets status `done`. Nothing is embedded yet.
+6. The person can edit the transcript (`PATCH /api/lists/{id}`). An edit replaces `ocr_markdown` and, in the same update, clears `confirmed_at` and removes `ocr_semantic`.
+7. The person presses **Confirm transcript** (`POST /api/lists/{id}/confirm`). The request carries the transcript the person is looking at. The handler reads the list and, if it is `done` and its stored transcript equals the one sent (otherwise 409, nothing written, even if the list is already confirmed with different text), then returns the existing confirmation if there is one (a double click stays idempotent), else writes `ocr_semantic` (the text it read) and `confirmed_at` in one update guarded by `if_seq_no` and `if_primary_term`. Elasticsearch embeds the text with the embedding endpoint as part of that write. An edit in between gives 409 (unless a concurrent confirm already won for the same text, which counts as success), and an embedding failure gives 502 with the transcript untouched. This is the only step that embeds, and `ocr_semantic` is never returned by any API.
 
 The request body is `{ input: [{ content: { type: 'image', format: 'base64', value: 'data:<type>;base64,<data>' } }] }`, and each response frame is `{ document_extraction: [{ content, format: 'markdown', metadata }] }`, ending with `[DONE]`. Both are confirmed against a live `.jina-reader` endpoint (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). In testing, the endpoint sent the whole transcript as a single event after about 2 to 3 seconds, so the browser sees one `delta` rather than text arriving token by token. Only short lists were tried.
 

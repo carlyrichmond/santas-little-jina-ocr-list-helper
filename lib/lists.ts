@@ -13,6 +13,8 @@ export interface ListDoc {
   status: ListStatus;
   /** null clears a previous error (an undefined value would be dropped from the partial update). */
   error?: string | null;
+  /** When a person confirmed the transcript. Absent or null means not confirmed (and not stored for search). */
+  confirmed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -41,6 +43,7 @@ const LIST_DOC_FIELDS: Record<keyof ListDoc, true> = {
   ocr_markdown: true,
   status: true,
   error: true,
+  confirmed_at: true,
   created_at: true,
   updated_at: true,
 };
@@ -103,6 +106,89 @@ export async function updateList(id: string, doc: Partial<ListDoc>) {
     id,
     doc: { ...doc, updated_at: new Date().toISOString() },
   });
+}
+
+/**
+ * Saves an edited transcript and, in the same update, un-confirms the list: `confirmed_at` is cleared and the
+ * stored embedding (`ocr_semantic`) is removed, so a vector search can never match text that was replaced.
+ *
+ * A script is used rather than a partial doc. Verified on a throwaway index: a partial doc with
+ * `ocr_semantic: null` also stops the semantic query matching, but it leaves `ocr_semantic: null` in the
+ * source, whereas `ctx._source.remove` deletes the field and its inference chunks outright.
+ * `ocr_semantic` is deliberately not on `ListDoc`, so it cannot go through `updateList`.
+ */
+export async function saveTranscript(id: string, text: string) {
+  await getClient().update({
+    index: LISTS_INDEX,
+    id,
+    script: {
+      lang: 'painless',
+      source:
+        "ctx._source.ocr_markdown = params.text; ctx._source.remove('ocr_semantic'); " +
+        'ctx._source.confirmed_at = null; ctx._source.updated_at = params.now;',
+      params: { text, now: new Date().toISOString() },
+    },
+  });
+}
+
+export type ConfirmResult =
+  | { kind: 'not_found' }
+  | { kind: 'not_ready' } // not done yet, or nothing to store
+  | { kind: 'changed' } // the stored transcript is not the text the person was looking at (even if confirmed)
+  | { kind: 'already_confirmed'; confirmed_at: string } // confirmed, and the stored text equals the text sent
+  | { kind: 'conflict' } // edited between the read and the write, so the embedded text would be stale
+  | { kind: 'confirmed'; confirmed_at: string };
+
+/**
+ * Confirms a transcript: the only place `ocr_semantic` is written, so only confirmed text is embedded.
+ * `expectedText` binds the confirmation to what the person saw: a list is only ever reported as confirmed for
+ * that exact text. After the read the order is not_found, not_ready, `changed` (text differs, even for a list that
+ * is already confirmed, e.g. another tab edited and confirmed it), `already_confirmed` (text equal, so a double
+ * click or retry is idempotent), then the write. The write is guarded by the sequence number of the read, so an
+ * edit that lands in between gives a 409, which is re-read once (see below) instead of embedding stale text.
+ * Other errors (embedding endpoint down, 5xx) throw, and the transcript is untouched because the failed update
+ * changes nothing.
+ */
+export async function confirmList(id: string, expectedText: string): Promise<ConfirmResult> {
+  const client = getClient();
+  let res;
+  try {
+    res = await client.get<ListDoc>({ index: LISTS_INDEX, id, _source_includes: LIST_FIELDS });
+  } catch (e) {
+    if (isNotFound(e)) return { kind: 'not_found' };
+    throw e;
+  }
+  const list = res._source;
+  if (!list || res._seq_no === undefined || res._primary_term === undefined) return { kind: 'not_found' };
+  if (list.status !== 'done' || !list.ocr_markdown?.trim()) return { kind: 'not_ready' };
+  // Strict equality on purpose: the person confirms what they saw, so any difference (another tab's edit) means
+  // their text is stale. This comes before the confirmed check so a stale tab is never told its text is confirmed.
+  // Nothing is written or embedded.
+  if (list.ocr_markdown !== expectedText) return { kind: 'changed' };
+  if (list.confirmed_at) return { kind: 'already_confirmed', confirmed_at: list.confirmed_at };
+
+  const now = new Date().toISOString();
+  try {
+    await client.update({
+      index: LISTS_INDEX,
+      id,
+      if_seq_no: res._seq_no,
+      if_primary_term: res._primary_term,
+      doc: { ocr_semantic: list.ocr_markdown, confirmed_at: now, updated_at: now },
+    });
+    return { kind: 'confirmed', confirmed_at: now };
+  } catch (e) {
+    if (e instanceof errors.ResponseError && e.statusCode === 409) {
+      // Two confirms can race: the loser sees 409 but the list is confirmed for this very text, which is success.
+      // Re-read once to tell that from an edit. Different text means the person's text is stale.
+      const winner = await getList(id);
+      if (!winner) return { kind: 'conflict' };
+      if (winner.ocr_markdown !== expectedText) return { kind: 'changed' };
+      if (winner.confirmed_at) return { kind: 'already_confirmed', confirmed_at: winner.confirmed_at };
+      return { kind: 'conflict' };
+    }
+    throw e;
+  }
 }
 
 export type Claim =

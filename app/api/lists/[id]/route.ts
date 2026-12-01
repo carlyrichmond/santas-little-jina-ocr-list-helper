@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getList, updateList } from '@/lib/lists';
+import { getList, saveTranscript } from '@/lib/lists';
 import { PatchListBody } from '@/lib/validation';
 
 export const runtime = 'nodejs';
@@ -15,13 +15,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const { id } = await ctx.params;
   const parsed = PatchListBody.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
-  const list = await getList(id);
-  if (!list) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  // Edits during OCR would be overwritten when the run finishes.
-  if (list.status !== 'done') {
-    return NextResponse.json({ error: 'The list is still being read' }, { status: 409 });
-  }
+  try {
+    const list = await getList(id);
+    if (!list) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    // Edits during OCR would be overwritten when the run finishes.
+    if (list.status !== 'done') {
+      return NextResponse.json({ error: 'The list is still being read' }, { status: 409 });
+    }
 
-  await updateList(id, { ocr_markdown: parsed.data.ocr_markdown });
-  return NextResponse.json({ ok: true });
+    // Also un-confirms the list and drops its stored embedding: the confirmed text is no longer the transcript.
+    await saveTranscript(id, parsed.data.ocr_markdown);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    // E.g. an index created before the confirm fields existed. The real error stays in the server log.
+    console.error('Saving transcript failed', e);
+    return NextResponse.json({ error: 'Could not save your edits. Please try again.' }, { status: 502 });
+  }
 }

@@ -2,7 +2,16 @@ import { createInterface } from 'node:readline/promises';
 import { EMBED_INFERENCE_ID, getClient, LISTS_INDEX, OCR_INFERENCE_ID, TOYS_INDEX } from '../lib/es';
 import { isConfirmed } from '../lib/confirm';
 import { errorMessage, isNotFound } from '../lib/es-errors';
-import { isBlocked, isOldVersion, type SetupResult, type Status } from '../lib/setup';
+import {
+  endpointAction,
+  endpointResultName,
+  isBlocked,
+  isOldVersion,
+  missingListFields,
+  requiredResults,
+  type SetupResult,
+  type Status,
+} from '../lib/setup';
 
 const results: SetupResult[] = [];
 const icons: Record<Status, string> = { ok: '✓', created: '✓', skipped: '⚠', failed: '✗' };
@@ -33,9 +42,13 @@ const EMBED_ENDPOINT_CONFIG = {
   service_settings: { model_id: 'jina-embeddings-v5-omni-nano' },
 };
 
-async function endpointExists(taskType: string, id: string) {
+/**
+ * Looks an endpoint up by ID alone, whatever its task type. The default embedding endpoint is `text_embedding`
+ * while a custom one is created as `embedding`, so a task-type-specific lookup would miss one of them.
+ */
+async function endpointExists(id: string) {
   try {
-    await client.transport.request({ method: 'GET', path: `/_inference/${taskType}/${encodeURIComponent(id)}` });
+    await client.transport.request({ method: 'GET', path: `/_inference/${encodeURIComponent(id)}` });
     return true;
   } catch (e) {
     if (isNotFound(e)) return false;
@@ -43,24 +56,30 @@ async function endpointExists(taskType: string, id: string) {
   }
 }
 
-async function ensureEndpoint(taskType: string, id: string, config: object): Promise<boolean> {
-  const name = `inference ${taskType}/${id}`;
+async function ensureEndpoint(
+  kind: 'document_extraction' | 'embedding',
+  id: string,
+  config: object,
+  exampleId: string,
+): Promise<boolean> {
+  const name = endpointResultName(kind, id);
   try {
-    if (await endpointExists(taskType, id)) {
+    const action = endpointAction(id, await endpointExists(id));
+    if (action === 'use') {
       record(name, 'ok', 'exists');
       return true;
     }
-    if (id.startsWith('.')) {
+    if (action === 'missing_preconfigured') {
       record(
         name,
         'failed',
-        'preconfigured endpoint not found: enable it on your deployment, or set a custom ID (e.g. santa-ocr) in .env',
+        `preconfigured endpoint not found: enable it on your deployment, or set a custom ID (e.g. ${exampleId}) in .env`,
       );
       return false;
     }
     await client.transport.request({
       method: 'PUT',
-      path: `/_inference/${taskType}/${encodeURIComponent(id)}`,
+      path: `/_inference/${kind}/${encodeURIComponent(id)}`,
       body: config,
     });
     record(name, 'created');
@@ -98,7 +117,11 @@ const listsMappings = {
     // API never returns it with the list: it is read on its own for OCR and for the image route.
     image_data: { type: 'binary' }, // base64 image, as uploaded (JPEG, PNG or WebP)
     image_content_type: { type: 'keyword', index: false },
-    ocr_markdown: { type: 'text' },
+    ocr_markdown: { type: 'text' }, // the working transcript: OCR writes it and edits replace it (lexical search)
+    // Set by the confirm step only, and cleared when the transcript is edited. No copy_to from ocr_markdown:
+    // that would embed every draft write, but only confirmed text should be embedded (ADR-002 amendment).
+    confirmed_at: { type: 'date' },
+    ocr_semantic: { type: 'semantic_text', inference_id: EMBED_INFERENCE_ID },
     status: { type: 'keyword' }, // pending | processing | done | failed
     error: { type: 'text', index: false },
     created_at: { type: 'date' },
@@ -153,6 +176,25 @@ async function confirmRecreate(): Promise<boolean> {
   return isConfirmed(answer);
 }
 
+/**
+ * The index is strict and never migrated, so one created by an earlier version rejects the confirm fields. Only
+ * warns (status `skipped`, which never blocks): the decision is to rebuild with --recreate, not to migrate.
+ */
+async function warnIfOlderMapping() {
+  try {
+    const missing = missingListFields(await client.indices.getMapping({ index: LISTS_INDEX }));
+    if (missing.length > 0) {
+      record(
+        `index ${LISTS_INDEX} (older mapping)`,
+        'skipped',
+        `has no ${missing.join('/')} yet, so editing and confirming a transcript will fail. Run with --recreate to rebuild it (this deletes every list)`,
+      );
+    }
+  } catch (e) {
+    record(`index ${LISTS_INDEX} (older mapping)`, 'skipped', `could not check the mapping: ${errorMessage(e)}`);
+  }
+}
+
 async function main() {
   if (!(await confirmRecreate())) {
     record('recreate', 'skipped', 'not confirmed');
@@ -172,9 +214,21 @@ async function main() {
     return;
   }
 
-  await ensureEndpoint('document_extraction', OCR_INFERENCE_ID, OCR_ENDPOINT_CONFIG);
-  const embedReady = await ensureEndpoint('embedding', EMBED_INFERENCE_ID, EMBED_ENDPOINT_CONFIG);
-  await ensureIndex(LISTS_INDEX, listsMappings);
+  await ensureEndpoint('document_extraction', OCR_INFERENCE_ID, OCR_ENDPOINT_CONFIG, 'santa-ocr');
+  const embedReady = await ensureEndpoint('embedding', EMBED_INFERENCE_ID, EMBED_ENDPOINT_CONFIG, 'santa-embed');
+
+  // Index creation does not check a semantic_text field's endpoint, so without this the index would be created
+  // and then fail on the first confirm. Fail early instead.
+  if (embedReady) {
+    // Only check a mapping that exists: a failed creation already has its own failure row.
+    if (await ensureIndex(LISTS_INDEX, listsMappings)) await warnIfOlderMapping();
+  } else {
+    record(
+      `index ${LISTS_INDEX}`,
+      'failed',
+      'needs the embedding endpoint (its transcript is stored as semantic_text)',
+    );
+  }
 
   if (embedReady) {
     await ensureIndex(TOYS_INDEX, toysMappings);
@@ -188,5 +242,5 @@ await main();
 console.log('\nSummary');
 console.table(results.map(({ name, status, note }) => ({ name, status, note: note ?? '' })));
 
-const required = [`inference document_extraction/${OCR_INFERENCE_ID}`, `index ${LISTS_INDEX}`];
+const required = requiredResults(OCR_INFERENCE_ID, EMBED_INFERENCE_ID, LISTS_INDEX);
 process.exit(isBlocked(results, required) ? 1 : 0);
