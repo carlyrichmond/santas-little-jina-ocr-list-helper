@@ -16,8 +16,12 @@ import {
   getList,
   getListImage,
   recentLists,
+  escapeWildcard,
+  LIST_FILTERS,
+  LISTS_PAGE_SIZE,
   releaseList,
   saveTranscript,
+  searchLists,
   STALE_PROCESSING_MS,
   updateList,
 } from './lists';
@@ -558,5 +562,169 @@ describe('recentLists', () => {
     });
     expect(client.search.mock.calls[0][0]._source_includes).not.toContain('image_data');
     expect(lists).toEqual([{ id: 'a', child_name: 'Emma', status: 'done' }]);
+  });
+});
+
+describe('escapeWildcard', () => {
+  it('escapes *, ? and the backslash so they match themselves', () => {
+    expect(escapeWildcard('a*b?c\\d')).toBe('a\\*b\\?c\\\\d');
+  });
+
+  it('leaves ordinary text, including quotes and unicode, alone', () => {
+    expect(escapeWildcard("O'Brien Zoë")).toBe("O'Brien Zoë");
+  });
+});
+
+describe('searchLists', () => {
+  const bucket = (n: number) => ({ doc_count: n });
+  const response = (extra: object = {}) => ({
+    hits: {
+      total: { value: 1, relation: 'eq' },
+      hits: [{ _id: 'a', _source: { child_name: 'Emma', status: 'done' } }],
+    },
+    aggregations: {
+      counts: {
+        buckets: {
+          all: bucket(7),
+          review: bucket(3),
+          confirmed: bucket(2),
+          failed: bucket(1),
+          processing: bucket(0),
+          pending: bucket(1),
+        },
+      },
+      overall: {
+        counts: {
+          buckets: {
+            all: bucket(9),
+            review: bucket(4),
+            confirmed: bucket(3),
+            failed: bucket(1),
+            processing: bucket(0),
+            pending: bucket(1),
+          },
+        },
+      },
+    },
+    ...extra,
+  });
+  const sent = () => client.search.mock.calls[0][0];
+
+  it('sends one search: newest first (created_at only, since _id sorting needs fielddata), exact total, allowlisted fields, match_all and no post_filter', async () => {
+    client.search.mockResolvedValue(response());
+    await searchLists();
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(sent()).toMatchObject({
+      index: 'christmas-lists',
+      from: 0,
+      size: LISTS_PAGE_SIZE,
+      sort: [{ created_at: 'desc' }],
+      track_total_hits: true,
+      _source_includes: ALLOWED,
+      query: { match_all: {} },
+    });
+    expect(sent()).not.toHaveProperty('post_filter');
+    expect(sent()._source_includes).not.toContain('image_data');
+    expect(LISTS_PAGE_SIZE).toBe(20);
+  });
+
+  it('searches the name with a case-insensitive wildcard, trimmed', async () => {
+    client.search.mockResolvedValue(response());
+    await searchLists({ q: '  emm  ' });
+    expect(sent().query).toEqual({ wildcard: { child_name: { value: '*emm*', case_insensitive: true } } });
+  });
+
+  it('escapes wildcard characters in the search so they are taken literally', async () => {
+    client.search.mockResolvedValue(response());
+    await searchLists({ q: 'a*b?c\\' });
+    expect(sent().query.wildcard.child_name.value).toBe('*a\\*b\\?c\\\\*');
+  });
+
+  it('treats a blank search as no search', async () => {
+    client.search.mockResolvedValue(response());
+    await searchLists({ q: '   ' });
+    expect(sent().query).toEqual({ match_all: {} });
+  });
+
+  it('puts the status filter in post_filter, never in the query, so the counts ignore it', async () => {
+    const expected = {
+      review: { bool: { filter: [{ term: { status: 'done' } }], must_not: [{ exists: { field: 'confirmed_at' } }] } },
+      confirmed: { bool: { filter: [{ term: { status: 'done' } }, { exists: { field: 'confirmed_at' } }] } },
+      failed: { term: { status: 'failed' } },
+      processing: { term: { status: 'processing' } },
+      pending: { term: { status: 'pending' } },
+    };
+    for (const filter of LIST_FILTERS.filter((f) => f !== 'all')) {
+      client.search.mockReset();
+      client.search.mockResolvedValue(response());
+      await searchLists({ q: 'em', filter });
+      expect(sent().post_filter, filter).toEqual(expected[filter as keyof typeof expected]);
+      expect(JSON.stringify(sent().query), filter).not.toContain('status');
+    }
+  });
+
+  it.each([
+    [1, 0],
+    [2, 20],
+    [5, 80],
+    [0, 0],
+    [-3, 0],
+  ])('page %i starts at offset %i', async (page, from) => {
+    client.search.mockResolvedValue(response());
+    await searchLists({ page });
+    expect(sent().from).toBe(from);
+    expect(sent().size).toBe(20);
+  });
+
+  it('asks for a count per filter, for the search and again globally', async () => {
+    client.search.mockResolvedValue(response());
+    await searchLists({ q: 'em', filter: 'failed' });
+    const { counts, overall } = sent().aggs;
+    const names = Object.keys(counts.filters.filters);
+    expect(names).toEqual(['all', ...LIST_FILTERS.filter((f) => f !== 'all')]);
+    expect(counts.filters.filters.all).toEqual({ match_all: {} });
+    expect(counts.filters.filters.failed).toEqual({ term: { status: 'failed' } });
+    expect(overall.global).toEqual({});
+    expect(overall.aggs.counts.filters.filters).toEqual(counts.filters.filters);
+  });
+
+  it('parses the lists, total, counts and overall counts, merging each id into its list', async () => {
+    client.search.mockResolvedValue(response());
+    const page = await searchLists();
+    expect(page.lists).toEqual([{ id: 'a', child_name: 'Emma', status: 'done' }]);
+    expect(page.total).toBe(1);
+    expect(page.counts).toEqual({ all: 7, review: 3, confirmed: 2, failed: 1, processing: 0, pending: 1 });
+    expect(page.overall).toEqual({ all: 9, review: 4, confirmed: 3, failed: 1, processing: 0, pending: 1 });
+  });
+
+  it('reads hits.total whether it is a number or an object', async () => {
+    client.search.mockResolvedValue(response({ hits: { total: 42, hits: [] } }));
+    expect((await searchLists()).total).toBe(42);
+    client.search.mockResolvedValue(response({ hits: { total: { value: 17, relation: 'gte' }, hits: [] } }));
+    expect((await searchLists()).total).toBe(17);
+    client.search.mockResolvedValue(response({ hits: { hits: [] } }));
+    expect((await searchLists()).total).toBe(0);
+  });
+
+  it('gives zero counts when the aggregations are missing or a bucket is absent', async () => {
+    const zero = { all: 0, review: 0, confirmed: 0, failed: 0, processing: 0, pending: 0 };
+    client.search.mockResolvedValue({ hits: { total: 0, hits: [] } });
+    const none = await searchLists();
+    expect(none.counts).toEqual(zero);
+    expect(none.overall).toEqual(zero);
+
+    client.search.mockResolvedValue({
+      hits: { total: 0, hits: [] },
+      aggregations: { counts: { buckets: { all: bucket(2) } } },
+    });
+    const partial = await searchLists();
+    expect(partial.counts).toEqual({ ...zero, all: 2 });
+    expect(partial.overall).toEqual(zero);
+  });
+
+  it('lets a search error reach the caller', async () => {
+    client.search.mockRejectedValue(esError(404));
+    await expect(searchLists()).rejects.toThrow();
   });
 });

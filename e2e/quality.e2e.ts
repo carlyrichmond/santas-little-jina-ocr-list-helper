@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { fakeEs } from './support/fake-es-client';
 import { solidPng } from './support/fixtures';
-import { seedList } from './support/flows';
+import { listId, seedList, seedMany } from './support/flows';
 import { alerts, button, tabTo } from './support/ui';
 
 const ID = '66666666-6666-4666-8666-666666666666';
@@ -51,6 +51,34 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto('/');
       await expect(page.getByText('To review', { exact: true })).toBeVisible();
       await expectNoSeriousViolations(page, 'home, with a list of every status');
+    });
+
+    test('all lists page, in each state', async ({ page }) => {
+      await page.goto('/lists');
+      await expectNoSeriousViolations(page, 'all lists, no lists yet');
+
+      await seedMany(25, (i) => ({
+        child_name: `Child ${i}`,
+        source: i % 2 ? 'camera' : 'upload',
+        status: (['done', 'failed', 'pending', 'processing', 'done'] as const)[i % 5],
+        confirmed_at: i % 5 === 4 ? new Date().toISOString() : null,
+        error: i % 5 === 1 ? 'The photo was too blurry to read.' : undefined,
+      }));
+      await page.goto('/lists');
+      await expect(page.getByText('To review').first()).toBeVisible();
+      await expectNoSeriousViolations(page, 'all lists, a page of every status with a pager');
+
+      await page.goto('/lists?status=failed');
+      await expectNoSeriousViolations(page, 'all lists, a filter');
+
+      await page.goto('/lists?q=zzz');
+      await expect(page.getByRole('heading', { name: /No lists for/ })).toBeVisible();
+      await expectNoSeriousViolations(page, 'all lists, no match');
+
+      await fakeEs.configure({ searchMissing: true });
+      await page.goto('/lists');
+      await expect(page.getByRole('alert').filter({ hasText: 'Could not load the lists' })).toBeVisible();
+      await expectNoSeriousViolations(page, 'all lists, Elasticsearch down');
     });
 
     test('list page, in each state', async ({ page }) => {
@@ -130,7 +158,7 @@ for (const [name, width, height] of [
   test(`E18: no horizontal scrolling on a ${name} (${width}px), including the editor`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await seedList(ID, { ocr_markdown: '- ' + 'a very long word '.repeat(20) });
-    for (const path of ['/', `/lists/${ID}`]) {
+    for (const path of ['/', '/lists', `/lists/${ID}`]) {
       await page.goto(path);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
@@ -139,6 +167,49 @@ for (const [name, width, height] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 }
+
+test('E16: the All lists page can be used with the keyboard: search, filter, open a list, go back', async ({
+  page,
+}) => {
+  await seedMany(25, (i) => ({
+    child_name: `Child ${String(i).padStart(2, '0')}`,
+    status: i === 3 ? 'failed' : 'done',
+  }));
+  await page.goto('/lists');
+
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await tabTo(page, nav.getByRole('link', { name: 'All lists' }));
+
+  // Search: type, Enter submits the form.
+  const box = page.getByRole('searchbox', { name: "Search by child's name" });
+  await tabTo(page, box);
+  await page.keyboard.type('child 0');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/q=child\+0$/);
+
+  // A filter link.
+  await tabTo(page, page.getByRole('navigation', { name: 'Filter by status' }).getByRole('link', { name: /^Failed/ }));
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(page.locator('table tbody tr')).toHaveCount(1);
+
+  // The name link in a row, then the back link on the list page.
+  await tabTo(page, page.getByRole('link', { name: 'Child 03' }));
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/lists/${listId(3)}$`));
+  await tabTo(page, page.locator('a.back'));
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/lists$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All lists');
+});
+
+test('E16: the pager is reachable with the keyboard', async ({ page }) => {
+  await seedMany(25);
+  await page.goto('/lists');
+  await tabTo(page, page.getByRole('link', { name: 'Next page' }));
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+});
 
 test('E18: on a phone the photo and the transcript stack, on a desktop they sit side by side', async ({ page }) => {
   await seedList(ID);

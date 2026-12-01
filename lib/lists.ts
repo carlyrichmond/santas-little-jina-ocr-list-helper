@@ -261,3 +261,90 @@ export async function recentLists(n = 10): Promise<(ListDoc & { id: string })[]>
   });
   return res.hits.hits.map((hit) => ({ id: hit._id as string, ...(hit._source as ListDoc) }));
 }
+
+/** The filters on the All lists page. `review` and `confirmed` are both `done`, split by `confirmed_at`. */
+export const LIST_FILTERS = ['all', 'review', 'confirmed', 'failed', 'processing', 'pending'] as const;
+export type ListFilter = (typeof LIST_FILTERS)[number];
+export type FilterCounts = Record<ListFilter, number>;
+
+export const LISTS_PAGE_SIZE = 20;
+
+/** The Elasticsearch clause for each filter. `all` has none. */
+const FILTER_CLAUSES: Record<Exclude<ListFilter, 'all'>, object> = {
+  review: { bool: { filter: [{ term: { status: 'done' } }], must_not: [{ exists: { field: 'confirmed_at' } }] } },
+  confirmed: { bool: { filter: [{ term: { status: 'done' } }, { exists: { field: 'confirmed_at' } }] } },
+  failed: { term: { status: 'failed' } },
+  processing: { term: { status: 'processing' } },
+  pending: { term: { status: 'pending' } },
+};
+
+/** `*` and `?` are wildcards and `\` escapes, so a person's search text must not be able to use them. */
+export function escapeWildcard(text: string): string {
+  return text.replace(/[\\*?]/g, '\\$&');
+}
+
+export interface ListsQuery {
+  /** Part of the child's name, any case. Blank means no search. */
+  q?: string;
+  filter?: ListFilter;
+  /** 1-based. */
+  page?: number;
+}
+
+export interface ListsPage {
+  lists: (ListDoc & { id: string })[];
+  /** Lists matching the search and the filter: what the pager counts. */
+  total: number;
+  /** Per filter, for the current search (so the numbers on the buttons match what each would show). */
+  counts: FilterCounts;
+  /** Per filter across every list, whatever is searched: for the page heading. */
+  overall: FilterCounts;
+}
+
+function readCounts(buckets: unknown): FilterCounts {
+  const b = (buckets ?? {}) as Record<string, { doc_count?: number }>;
+  return Object.fromEntries(LIST_FILTERS.map((f) => [f, b[f]?.doc_count ?? 0])) as FilterCounts;
+}
+
+/**
+ * One page of lists, newest first, with the count for every filter, in a single search.
+ *
+ * The search term is a `post_filter`-free `query` and the status filter is a `post_filter`, so the counts
+ * (aggregations run on the query, before the post filter) always show what each filter would give for the
+ * current search. A `global` aggregation gives the totals across every list for the page heading.
+ *
+ * `child_name` is a `keyword`, so a name search is a case-insensitive `wildcard` on `*text*`. That is a scan
+ * of the field, fine for a demo's lists and the reason there is no fuzzy matching (see ADR-004).
+ *
+ * The sort is `created_at` alone: sorting on `_id` needs fielddata, which is off by default since Elasticsearch 8
+ * (`indices.id_field_data.enabled`). Two lists created in the same millisecond could swap places between pages.
+ */
+export async function searchLists({ q = '', filter = 'all', page = 1 }: ListsQuery = {}): Promise<ListsPage> {
+  const term = q.trim();
+  const countFilters = Object.fromEntries([['all', { match_all: {} }], ...Object.entries(FILTER_CLAUSES)]);
+  const res = await getClient().search<ListDoc>({
+    index: LISTS_INDEX,
+    from: (Math.max(1, page) - 1) * LISTS_PAGE_SIZE,
+    size: LISTS_PAGE_SIZE,
+    sort: [{ created_at: 'desc' }],
+    track_total_hits: true,
+    _source_includes: LIST_FIELDS,
+    query: term
+      ? { wildcard: { child_name: { value: `*${escapeWildcard(term)}*`, case_insensitive: true } } }
+      : { match_all: {} },
+    ...(filter === 'all' ? {} : { post_filter: FILTER_CLAUSES[filter] }),
+    aggs: {
+      counts: { filters: { filters: countFilters } },
+      overall: { global: {}, aggs: { counts: { filters: { filters: countFilters } } } },
+    },
+  });
+  const aggs = res.aggregations as
+    { counts?: { buckets?: unknown }; overall?: { counts?: { buckets?: unknown } } } | undefined;
+  const total = typeof res.hits.total === 'number' ? res.hits.total : (res.hits.total?.value ?? 0);
+  return {
+    lists: res.hits.hits.map((hit) => ({ id: hit._id as string, ...(hit._source as ListDoc) })),
+    total,
+    counts: readCounts(aggs?.counts?.buckets),
+    overall: readCounts(aggs?.overall?.counts?.buckets),
+  };
+}

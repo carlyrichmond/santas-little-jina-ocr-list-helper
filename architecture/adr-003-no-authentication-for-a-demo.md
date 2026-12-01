@@ -103,9 +103,22 @@ If that happens, don't restore the password gate and stop. Treat it as the start
 4. [x] Record where the images in `example-lists/` came from: the README's "Example lists" section credits the two press photographs and says the other six were generated with help from Claude.
 5. [ ] Confirm that the two press photographs (`luna-fr`, `rafael-fr`) may be redistributed, or replace them with images that are clearly free to share. Also confirm which article each came from.
 
+## Amendment (2026-12-01): the All lists page widens what an anonymous visitor sees
+
+**What changed.** [ADR-004](adr-004-server-side-list-search-and-paging.md) adds a page at `/lists` with no authentication, which shows every child's first name, the upload time, whether it came from camera or upload, the status, and, for a failed list, the stored `error` text. It is also searchable by name, so a person can look up a known child without knowing any ID.
+
+**Does it change the decision?** No, but it makes the first accepted risk easier to use. `GET /api/lists` and the home page's Recent lists already exposed names and IDs. Now there is a page designed for browsing and searching them, linked from every screen. A visitor no longer has to know the API.
+
+**The error text.** Showing the stored `error` is not a new leak of internals. Every value written is a fixed string chosen by the OCR route (`GENERIC_ERROR`, `NO_TEXT_ERROR`, `NO_IMAGE_ERROR`), never an Elasticsearch or endpoint message, which is only logged on the server. The risk is therefore low today. It becomes a real leak if anyone stores `e.message` in `error`. Nothing enforces that, so it is a convention.
+
+**What is still not exposed.** The photo and `ocr_semantic` are never returned (`_source_includes: LIST_FIELDS`). The page shows no transcript, but each name is a link to the list page, which does.
+
+**Consequence.** The "Accepted risks" above now include "searching every child's name from a page". The "Revisit" triggers are unchanged, and the search box is a good reason to treat them seriously: if the app is ever shared, `/lists` is the first page to put behind authentication.
+
 ## Change log
 
 | Date | Change | Status after |
 |---|---|---|
 | 2026-11-30 | ADR written and accepted. Decision: no authentication or password gate, because this is a demo that is not intended for production. | Accepted |
 | 2026-11-30 | Provenance of `example-lists/` recorded in the README (six generated with help from Claude, two photographs from French news articles). Permission to redistribute the two photographs is still open (action item 5). | Accepted |
+| 2026-12-01 | Amendment: the All lists page ([ADR-004](adr-004-server-side-list-search-and-paging.md)) makes names, timestamps and fixed failure messages browsable and searchable with no authentication. Decision unchanged. | Accepted |

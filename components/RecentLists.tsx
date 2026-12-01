@@ -39,6 +39,9 @@ export default async function RecentLists() {
           ))}
         </ul>
       )}
+      <Link href="/lists" className="view-all">
+        View all lists
+      </Link>
     </section>
   );
 }

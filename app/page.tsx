@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export default function Home() {
   return (
     <>
-      <Masthead>
+      <Masthead current="new">
         <h1>Read every letter to Santa</h1>
         <p>
           Photograph a child&apos;s handwritten list. Jina turns it into text you can check, fix and share with the
