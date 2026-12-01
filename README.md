@@ -4,7 +4,7 @@
 
 Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as part of the app JinaBells.
 
-<!-- TODO: add a screenshot of the app here. -->
+![JinaBells Web and Mobile Screenshots](./screenshots/jina-bells-mobile-and-web.png)
 
 Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
@@ -14,8 +14,6 @@ Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan.
 - **List page** (`/lists/<id>`): the original photo beside the transcript as it streams in. You can edit the transcript, retry a failed read, copy the list's link, and see when and how the list was uploaded.
 - **Confirm transcript**: only a confirmed transcript is embedded, into a `semantic_text` field (`ocr_semantic`) next to the lexical `ocr_markdown`. Editing a confirmed list un-confirms it and removes the stored embedding.
 - **All lists** (`/lists`): every saved list, newest first, 20 to a page, with its upload time, source (camera or upload) and status. A failed list shows why. Search by the child's name, and filter by status (To review, Confirmed, Failed, Reading, Waiting) with counts. The state is in the URL, so a filtered page can be bookmarked or shared. Home also lists the ten most recent lists.
-
-> **Status:** the OCR flow works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes), and so does the All lists page (see [ADR-004](architecture/adr-004-server-side-list-search-and-paging.md)). **Not built yet:** search by meaning over confirmed transcripts (the `GET /api/search` route and its UI, [ADR-002](architecture/adr-002-semantic-text-vs-image-embeddings.md)) and the extended toy-matching flow. The transcript currently arrives as a single event rather than token by token.
 
 ## Architecture
 
