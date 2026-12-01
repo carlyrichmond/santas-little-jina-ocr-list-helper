@@ -52,4 +52,15 @@ describe('RecentLists', () => {
     render(await RecentLists());
     expect(screen.getByText(/once Elasticsearch is set up/)).toBeInTheDocument();
   });
+
+  it('ends with a View all lists link to /lists, with lists, with and without lists', async () => {
+    recentLists.mockResolvedValue([{ id: 'a', child_name: 'Emma', status: 'done' }]);
+    const { unmount } = render(await RecentLists());
+    expect(screen.getByRole('link', { name: 'View all lists' })).toHaveAttribute('href', '/lists');
+    unmount();
+
+    recentLists.mockResolvedValue([]);
+    render(await RecentLists());
+    expect(screen.getByRole('link', { name: 'View all lists' })).toHaveAttribute('href', '/lists');
+  });
 });

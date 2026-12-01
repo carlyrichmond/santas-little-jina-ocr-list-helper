@@ -16,6 +16,12 @@ const paths = {
   edit: <path d="M15.5 4.5l4 4L9 19H5v-4z" />,
   check: <path d="m5 12.5 4.5 4.5L19 7" />,
   back: <path d="M15 5l-7 7 7 7" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;

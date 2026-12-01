@@ -27,6 +27,8 @@ export async function seedList(
     ocr_markdown?: string;
     confirmed_at?: string | null;
     error?: string;
+    source?: 'camera' | 'upload';
+    created_at?: string;
   } = {},
 ) {
   const now = new Date().toISOString();
@@ -44,4 +46,26 @@ export async function seedList(
     },
     id,
   );
+}
+
+/** A deterministic id for the nth seeded list. */
+export const listId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+/**
+ * Seeds `count` lists, newest first: list 0 is the newest and each next one is a minute older, so the order on the All
+ * lists page is known. `make` picks each list's fields. Ids come from `listId`.
+ */
+export async function seedMany(
+  count: number,
+  make: (i: number) => Parameters<typeof seedList>[1] = (i) => ({ child_name: `Child ${String(i).padStart(2, '0')}` }),
+) {
+  const newest = Date.parse('2026-11-30T12:00:00.000Z');
+  for (let start = 0; start < count; start += 10) {
+    await Promise.all(
+      Array.from({ length: Math.min(10, count - start) }, (_, k) => {
+        const i = start + k;
+        return seedList(listId(i), { created_at: new Date(newest - i * 60_000).toISOString(), ...make(i) });
+      }),
+    );
+  }
 }

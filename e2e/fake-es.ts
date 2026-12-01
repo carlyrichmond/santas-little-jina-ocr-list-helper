@@ -1,7 +1,8 @@
 /**
  * A small fake of the parts of Elasticsearch that JinaBells uses, so the browser tests are deterministic, free and
  * need no cluster. It speaks just enough of the REST API for `@elastic/elasticsearch`: get, index, update (a partial
- * doc or the one script `saveTranscript` sends, with `if_seq_no` / `if_primary_term`), search, and the streamed
+ * doc or the one script `saveTranscript` sends, with `if_seq_no` / `if_primary_term`), search (match_all, wildcard, term,
+ * exists and bool queries, post_filter, from/size, track_total_hits, and filters and global aggregations), and the streamed
  * `document_extraction` inference call. Everything else answers 404.
  *
  * Tests steer it through `/__fake/*` (see `e2e/support/fake-es-client.ts`): reset, set the OCR behaviour, and read back
@@ -128,6 +129,132 @@ function runSaveTranscript(
   return null;
 }
 
+type Clause = Record<string, unknown>;
+
+/** A Lucene wildcard pattern (`*`, `?`, `\\` escapes) as a regular expression. */
+function wildcardToRegExp(pattern: string, caseInsensitive: boolean): RegExp {
+  let out = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\' && i + 1 < pattern.length) out += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    else if (ch === '*') out += '[\\s\\S]*';
+    else if (ch === '?') out += '[\\s\\S]';
+    else out += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`, caseInsensitive ? 'is' : 's');
+}
+
+/**
+ * Evaluates the query clauses the app uses: match_all, wildcard, term, exists and bool (filter, must, must_not).
+ * Anything else throws, so an app change to an unsupported clause fails loudly instead of silently matching.
+ */
+function matches(source: Record<string, unknown>, clause: Clause): boolean {
+  const [kind, body] = Object.entries(clause)[0] as [string, Record<string, unknown>];
+  if (Object.keys(clause).length !== 1)
+    throw new Error(`the fake supports one clause at a time, got ${Object.keys(clause)}`);
+  switch (kind) {
+    case 'match_all':
+      return true;
+    case 'term': {
+      const [field, v] = Object.entries(body)[0];
+      return source[field] === (typeof v === 'object' && v ? (v as Clause).value : v);
+    }
+    case 'exists':
+      return source[body.field as string] != null;
+    case 'wildcard': {
+      const [field, spec] = Object.entries(body)[0] as [string, { value: string; case_insensitive?: boolean }];
+      const value = source[field];
+      return typeof value === 'string' && wildcardToRegExp(spec.value, spec.case_insensitive === true).test(value);
+    }
+    case 'bool': {
+      const list = (k: string) => [(body[k] as Clause | Clause[] | undefined) ?? []].flat();
+      return (
+        list('filter').every((c) => matches(source, c)) &&
+        list('must').every((c) => matches(source, c)) &&
+        !list('must_not').some((c) => matches(source, c))
+      );
+    }
+    default:
+      throw new Error(`the fake does not support the [${kind}] query`);
+  }
+}
+
+/** Runs a search body: query, post_filter, sort on created_at, from/size, track_total_hits, and filters/global aggs. */
+function runSearch(
+  body: Record<string, unknown>,
+  includes: string | null,
+  index: string,
+): { error: string } | Record<string, unknown> {
+  try {
+    const from = Number(body.from ?? 0);
+    const size = Number(body.size ?? 10);
+    // Elasticsearch refuses to page past index.max_result_window (10,000), and so does the fake.
+    if (from + size > 10_000) {
+      return {
+        error: `Result window is too large, from + size must be less than or equal to: [10000] but was [${from + size}]`,
+      };
+    }
+    const sort = (body.sort ?? [{ created_at: 'desc' }]) as Record<string, unknown>[];
+    for (const s of sort) {
+      const [field, dir] = Object.entries(s)[0];
+      if (field !== 'created_at' || (dir !== 'desc' && dir !== 'asc')) {
+        return { error: `the fake only sorts on created_at, got ${JSON.stringify(s)}` };
+      }
+    }
+    const dir = Object.values(sort[0])[0] === 'asc' ? 1 : -1;
+    const all = [...docs].sort(
+      (a, b) => dir * String(a[1].source.created_at).localeCompare(String(b[1].source.created_at)),
+    );
+    const query = (body.query as Clause | undefined) ?? { match_all: {} };
+    const queried = all.filter(([, d]) => matches(d.source, query));
+    // post_filter narrows the hits only: aggregations still see every document the query matched.
+    const post = body.post_filter as Clause | undefined;
+    const hitsAll = post ? queried.filter(([, d]) => matches(d.source, post)) : queried;
+
+    const aggregate = (defs: Record<string, Record<string, unknown>>, scope: [string, Doc][]) => {
+      const out: Record<string, unknown> = {};
+      for (const [name, def] of Object.entries(defs)) {
+        if (def.filters) {
+          const filters = (def.filters as { filters: Record<string, Clause> }).filters;
+          out[name] = {
+            buckets: Object.fromEntries(
+              Object.entries(filters).map(([k, c]) => [
+                k,
+                { doc_count: scope.filter(([, d]) => matches(d.source, c)).length },
+              ]),
+            ),
+          };
+        } else if (def.global) {
+          out[name] = {
+            doc_count: all.length,
+            ...aggregate((def.aggs ?? {}) as Record<string, Record<string, unknown>>, all),
+          };
+        } else {
+          throw new Error(`the fake does not support the aggregation ${JSON.stringify(Object.keys(def))}`);
+        }
+      }
+      return out;
+    };
+    const aggregations = body.aggs
+      ? aggregate(body.aggs as Record<string, Record<string, unknown>>, queried)
+      : undefined;
+
+    const exact = body.track_total_hits === true;
+    const value = exact ? hitsAll.length : Math.min(hitsAll.length, 10_000);
+    const hits = hitsAll
+      .slice(from, from + size)
+      .map(([docId, d]) => ({ _index: index, _id: docId, _source: pick(d.source, includes) }));
+    return {
+      took: 1,
+      timed_out: false,
+      hits: { total: { value, relation: exact || hitsAll.length < 10_000 ? 'eq' : 'gte' }, hits },
+      ...(aggregations ? { aggregations } : {}),
+    };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://fake');
   const method = req.method ?? 'GET';
@@ -218,13 +345,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (op === '_search' && (method === 'POST' || method === 'GET')) {
     if (config.searchMissing)
       return send(res, 404, esError('index_not_found_exception', `no such index [${index}]`, 404));
-    const size = Number(parse(raw).size ?? 10);
-    const includes = url.searchParams.get('_source_includes');
-    const hits = [...docs]
-      .sort((a, b) => String(b[1].source.created_at).localeCompare(String(a[1].source.created_at)))
-      .slice(0, size)
-      .map(([docId, d]) => ({ _index: index, _id: docId, _source: pick(d.source, includes) }));
-    return send(res, 200, { took: 1, timed_out: false, hits: { total: { value: hits.length, relation: 'eq' }, hits } });
+    const result = runSearch(parse(raw), url.searchParams.get('_source_includes'), index as string);
+    if (typeof result.error === 'string')
+      return send(res, 400, esError('search_phase_execution_exception', result.error, 400));
+    return send(res, 200, result);
   }
 
   if (op === '_doc' && id && method === 'GET') {
