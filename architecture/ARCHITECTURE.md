@@ -33,7 +33,7 @@ C4Container
 
   System_Boundary(app, "JinaBells (Next.js 16, Node runtime)") {
     Container(ui, "PWA UI", "React 19, App Router", "All lists page (server-rendered, state in the URL), camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
-    Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, serve image, claim and run OCR, relay the stream as SSE, patch transcript, confirm transcript")
+    Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, get list and recent lists, serve image, claim and run OCR, relay the stream as SSE, patch transcript, confirm transcript")
   }
 
   System_Boundary(elastic, "Elastic deployment (9.6+ or Serverless)") {
@@ -73,11 +73,11 @@ C4Container
 6. The person can edit the transcript (`PATCH /api/lists/{id}`). An edit replaces `ocr_markdown` and, in the same update, clears `confirmed_at` and removes `ocr_semantic`.
 7. The person presses **Confirm transcript** (`POST /api/lists/{id}/confirm`). The request carries the transcript the person is looking at. The handler reads the list and, if it is `done` and its stored transcript equals the one sent (otherwise 409, nothing written, even if the list is already confirmed with different text), then returns the existing confirmation if there is one (a double click stays idempotent), else writes `ocr_semantic` (the text it read) and `confirmed_at` in one update guarded by `if_seq_no` and `if_primary_term`. Elasticsearch embeds the text with the embedding endpoint as part of that write. An edit in between gives 409 (unless a concurrent confirm already won for the same text, which counts as success), and an embedding failure gives 502 with the transcript untouched. This is the only step that embeds, and `ocr_semantic` is never returned by any API.
 
+The request body is `{ input: [{ content: { type: 'image', format: 'base64', value: 'data:<type>;base64,<data>' } }] }`, and each response frame is `{ document_extraction: [{ content, format: 'markdown', metadata }] }`, ending with `[DONE]`. Both are confirmed against a live `.jina-reader` endpoint (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). In testing, the endpoint sent the whole transcript as a single event after about 2 to 3 seconds, so the browser sees one `delta` rather than text arriving token by token. Only short lists were tried.
+
 ### All lists flow
 
 `/lists` is a server component. It parses `q`, `status` and `page` from the URL, and runs one search on `christmas-lists` for the rows, the pager total and every filter count (`post_filter` plus `filters` and `global` aggregations), 20 rows to a page. The search box, filters and pager are plain form and links, so there is no client JavaScript. It never returns the photo or `ocr_semantic`. See [ADR-004](adr-004-server-side-list-search-and-paging.md) for the choices and limits (leading wildcard on `child_name`, a 10,000 result window).
-
-The request body is `{ input: [{ content: { type: 'image', format: 'base64', value: 'data:<type>;base64,<data>' } }] }`, and each response frame is `{ document_extraction: [{ content, format: 'markdown', metadata }] }`, ending with `[DONE]`. Both are confirmed against a live `.jina-reader` endpoint (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts`). In testing, the endpoint sent the whole transcript as a single event after about 2 to 3 seconds, so the browser sees one `delta` rather than text arriving token by token. Only short lists were tried.
 
 ## Architecture decisions
 

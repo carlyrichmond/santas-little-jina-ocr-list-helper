@@ -8,7 +8,14 @@ Example repo where jina-ocr-v1 helps Santa read children's Christmas lists as pa
 
 Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan. Elasticsearch's `document_extraction` inference task, backed by jina-ocr-v1 on the Elastic Inference Service (EIS), transcribes it, and the text is stored in Elasticsearch.
 
-> **Status:** the OCR flow (camera or upload → transcript stored in Elasticsearch → list URL) works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes). The list page shows the original photo above the transcript, so you can check the OCR against it. After reading, you can edit the transcript and press **Confirm transcript**. Only a confirmed transcript is stored for vector search, in a `semantic_text` field (`ocr_semantic`) next to the lexical `ocr_markdown`, and editing a confirmed list un-confirms it and removes the stored embedding. The search route and UI are not built yet (ADR-002). The transcript currently arrives as a single event rather than token by token. The extended toy-matching flow isn't built yet.
+## What it does
+
+- **New list** (`/`): name the child, then take a photo with the camera or upload a scan. The photo is resized in the browser, stored in Elasticsearch, and read by jina-ocr-v1.
+- **List page** (`/lists/<id>`): the original photo beside the transcript as it streams in. You can edit the transcript, retry a failed read, copy the list's link, and see when and how the list was uploaded.
+- **Confirm transcript**: only a confirmed transcript is embedded, into a `semantic_text` field (`ocr_semantic`) next to the lexical `ocr_markdown`. Editing a confirmed list un-confirms it and removes the stored embedding.
+- **All lists** (`/lists`): every saved list, newest first, 20 to a page, with its upload time, source (camera or upload) and status. A failed list shows why. Search by the child's name, and filter by status (To review, Confirmed, Failed, Reading, Waiting) with counts. The state is in the URL, so a filtered page can be bookmarked or shared. Home also lists the ten most recent lists.
+
+> **Status:** the OCR flow works end to end against a live `.jina-reader` endpoint on Elastic Cloud Serverless (see `buildOcrBody` and `extractDelta` in `lib/ocr.ts` for the confirmed request and response shapes), and so does the All lists page (see [ADR-004](architecture/adr-004-server-side-list-search-and-paging.md)). **Not built yet:** search by meaning over confirmed transcripts (the `GET /api/search` route and its UI, [ADR-002](architecture/adr-002-semantic-text-vs-image-embeddings.md)) and the extended toy-matching flow. The transcript currently arrives as a single event rather than token by token.
 
 ## Architecture
 
@@ -16,7 +23,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 
 ## Prerequisites
 
-- Node.js 22.13 or later (developed on Node 24; `.nvmrc` pins 24) and npm. Node 20 is not supported because `@elastic/elasticsearch` needs Node 22, and Node 25 is excluded by Vitest. `npm install` refuses to run on an unsupported version.
+- Node.js 22.13 or later on an even-numbered release: 22.13+, 24, or 26 and up (developed on Node 24; `.nvmrc` pins 24) and npm. Node 20 is not supported because `@elastic/elasticsearch` needs Node 22, and Node 23 and 25 are excluded by the `engines` range in `package.json` (Vitest does not support 25). `npm install` refuses to run on an unsupported version.
 - Elasticsearch 9.6+ or Elastic Cloud Serverless with EIS enabled. `document_extraction` is a technical preview, and Elastic's announcement says it is available with Enterprise subscriptions. If `GET _inference/document_extraction/.jina-reader` returns a 404, or creating your own endpoint fails with `403 Not authorized to use this model`, it isn't enabled for your organisation yet.
 - An Elasticsearch API key. The running app needs:
   - read and write access to the `christmas-lists` index
@@ -49,11 +56,15 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 
    Variables already exported in your shell take precedence over `.env`, because Node's `--env-file` and Next.js don't override them. If a script or the app talks to the wrong cluster after you change `.env`, check `printenv ES_URL` and `unset` any stale values.
 
-3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices. It's safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `-- --recreate`. The `christmas-lists` mapping now has `confirmed_at` and `ocr_semantic`. **After updating to this version, an existing `christmas-lists` index must be rebuilt with `npm run setup-es -- --recreate` (this deletes every list). Until then, saving an edit and confirming a transcript fail.** `setup-es` warns when it finds an older mapping but does not change it. It also needs the embedding endpoint: `setup-es` refuses to create the lists index without it. That rebuilds both indices and deletes every list and photo, after asking you to confirm with Y or N (`--yes` skips the prompt):
+3. Check the OCR endpoint exists, create the embedding endpoint, and create the `christmas-lists` and `toys` indices:
 
    ```bash
    npm run setup-es
    ```
+
+   - It is safe to re-run, but it leaves an existing index alone, so a change to an index mapping only takes effect after `npm run setup-es -- --recreate`. That deletes and rebuilds both indices, **including every list and photo**, after asking you to confirm with Y or N (`--yes` skips the prompt).
+   - It needs the embedding endpoint, and refuses to create the lists index without it.
+   - The `christmas-lists` mapping has `confirmed_at` and `ocr_semantic` (added with the confirm step). **An index created before that must be rebuilt with `--recreate`: until then, saving an edit and confirming a transcript fail.** `setup-es` warns when it finds an older mapping, but does not change it.
 
 4. Optional, for the extended toy matching: seed a sample toy catalog (safe to re-run):
 
@@ -67,7 +78,7 @@ The application architecture is described in [architecture/ARCHITECTURE.md](arch
 npm run dev
 ```
 
-Open http://localhost:3000. Camera access needs HTTPS except on `localhost`. To try the app on a phone, run `npx next dev --experimental-https` and open it over your own network. The app has no authentication, so don't put it behind a public tunnel such as ngrok (see [Privacy](#privacy)).
+Open http://localhost:3000. Add a list from the home page, or try one of the [example lists](#example-lists), then open **All lists** in the header. If the pages show "Could not load the lists" or "Recent lists will appear here once Elasticsearch is set up", check `.env` and run `npm run setup-es`. Camera access needs HTTPS except on `localhost`. To try the app on a phone, run `npx next dev --experimental-https` and open it over your own network. The app has no authentication, so don't put it behind a public tunnel such as ngrok (see [Privacy](#privacy)).
 
 Other scripts:
 
@@ -76,6 +87,7 @@ npm test                  # run unit, route and component tests
 npm run test:coverage     # same, with a coverage report
 npm run test:integration  # opt-in tests against a live cluster (see TESTING.md)
 npm run test:e2e          # browser tests against a fake Elasticsearch (needs `npx playwright install chromium webkit` once)
+npm run test:e2e:live     # one opt-in browser smoke test against your real cluster (see TESTING.md)
 npm run lint              # ESLint
 npm run format            # Prettier: rewrite files to the project style
 npm run format:check      # Prettier: fail if any file is not in the project style
@@ -87,6 +99,33 @@ npm start                 # serve the production build
 See [TESTING.md](TESTING.md) for the testing approach, coverage and the opt-in live-cluster tests.
 
 Building needs no network access: the fonts (Inter and Space Mono) are bundled in [`app/fonts`](app/fonts), with their licences, instead of being fetched from Google Fonts.
+
+## HTTP routes
+
+Pages: `/` (new list and recent lists), `/lists` (all lists, with `?q=`, `?status=` and `?page=`) and `/lists/<id>` (one list). The API is under `/api/lists` and has no authentication:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/lists` | The ten most recent lists (never the photo) |
+| `POST /api/lists` | Create a list from a name and a base64 photo, returns its id |
+| `GET /api/lists/<id>` | One list (never the photo) |
+| `PATCH /api/lists/<id>` | Save an edited transcript, which un-confirms the list |
+| `GET /api/lists/<id>/image` | The photo |
+| `GET /api/lists/<id>/ocr` | Read the photo with jina-ocr-v1, streamed as server-sent events |
+| `POST /api/lists/<id>/confirm` | Confirm the transcript the person is looking at, which embeds it |
+
+## Project layout
+
+| Folder | What is in it |
+| --- | --- |
+| `app/` | Next.js App Router pages (`/`, `/lists`, `/lists/[id]`), the API route handlers under `app/api/lists`, the stylesheet and the bundled fonts |
+| `components/` | React components: the new-list form, camera capture, the streaming transcript, the All lists table, the masthead and navigation |
+| `lib/` | Elasticsearch client and index code (`es.ts`, `lists.ts`, `ocr.ts`), request validation, image sizing, and the logic the scripts use, each with a unit test next to it |
+| `scripts/` | `setup-es`, `seed-toys` and `cleanup-es` |
+| `tests/`, `e2e/` | Route, component and opt-in integration tests, and the browser tests with their fake Elasticsearch (see [TESTING.md](TESTING.md)) |
+| `architecture/` | C4 diagrams and the ADRs |
+| `design/` | The design mockup (`mockup.src.html` is the readable source, `mockup.html` is the built page with images inlined) |
+| `example-lists/` | Handwritten lists to try |
 
 ## Example lists
 
@@ -114,7 +153,7 @@ OCR quality varies by script: the Hindi example is read poorly (see [TESTING.md]
 
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.
 
-**There is no authentication.** Anyone who can reach the app can see every list and photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is. This is a deliberate choice for a demo that isn't meant for production: see [ADR-003](architecture/adr-003-no-authentication-for-a-demo.md).
+**There is no authentication.** Anyone who can reach the app can browse every list (the All lists page and its name search make this easy), see every photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is. This is a deliberate choice for a demo that isn't meant for production: see [ADR-003](architecture/adr-003-no-authentication-for-a-demo.md).
 
 This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done. A list and its photo are one document, so deleting a list, for example with a `delete_by_query` on `christmas-lists`, removes its photo too. Or remove everything with `npm run cleanup-es` (see below).
 
