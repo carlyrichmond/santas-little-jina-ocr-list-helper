@@ -21,7 +21,12 @@ The app includes the following features:
 
 ## Architecture
 
-The application architecture is described in [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md), which has the C4 system context and container diagrams and the OCR request flow. The design decisions are recorded as ADRs in the same folder.
+The application architecture is described in [architecture/ARCHITECTURE.md](architecture/ARCHITECTURE.md), which has the C4 system context and container diagrams and the OCR request flow. The key components are also depicted below:
+
+![JinaBells Architecture](./screenshots/c4-system-context.png)
+
+
+The design decisions are recorded as ADRs in the same folder.
 
 ## Prerequisites
 
@@ -88,6 +93,7 @@ npm run lint              # ESLint
 npm run format            # Prettier: rewrite files to the project style
 npm run format:check      # Prettier: fail if any file is not in the project style
 npm run typecheck         # TypeScript 7 type check (use this, not `npx tsc`, which runs TypeScript 6)
+npm run render-c4         # re-render the C4 system-context picture in screenshots/ from design/c4-system-context.html
 npm run build             # production build
 npm start                 # serve the production build
 ```

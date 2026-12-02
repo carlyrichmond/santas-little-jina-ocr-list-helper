@@ -2,6 +2,8 @@
 
 Contains the C4 diagrams (rendered by GitHub via Mermaid) and links to the architecture decision records (ADRs) that evaluate the design.
 
+The picture of the system context that the README shows is [`screenshots/c4-system-context.png`](../screenshots/c4-system-context.png), drawn from [`design/c4-system-context.html`](../design/c4-system-context.html) with `npm run render-c4`. When the architecture changes, update it together with the Mermaid diagrams below (the `verify` skill has the checklist).
+
 ## Overview
 
 Architecturally, it comprises of the following components:

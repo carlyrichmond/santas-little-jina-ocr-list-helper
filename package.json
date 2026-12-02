@@ -17,7 +17,8 @@
     "test:integration": "ES_INTEGRATION=1 node --env-file=.env ./node_modules/vitest/vitest.mjs run tests/integration",
     "test:e2e": "playwright test",
     "test:e2e:live": "node --env-file=.env ./node_modules/@playwright/test/cli.js test -c playwright.live.config.ts",
-    "e2e:fake-es": "tsx e2e/fake-es.ts"
+    "e2e:fake-es": "tsx e2e/fake-es.ts",
+    "render-c4": "tsx scripts/render-c4.ts"
   },
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
