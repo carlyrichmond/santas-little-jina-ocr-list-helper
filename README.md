@@ -10,6 +10,10 @@ Santa (or an elf) takes a photo of a child's handwritten list or uploads a scan.
 
 ## What it does
 
+![Santa and his elves using JinaBells in his workshop](./screenshots/santa-workshop.png)
+
+The app includes the following features:
+
 - **New list** (`/`): name the child, then take a photo with the camera or upload a scan. The photo is resized in the browser, stored in Elasticsearch, and read by jina-ocr-v1.
 - **List page** (`/lists/<id>`): the original photo beside the transcript as it streams in. You can edit the transcript, retry a failed read, copy the list's link, and see when and how the list was uploaded.
 - **Confirm transcript**: only a confirmed transcript is embedded, into a `semantic_text` field (`ocr_semantic`) next to the lexical `ocr_markdown`. Editing a confirmed list un-confirms it and removes the stored embedding.
