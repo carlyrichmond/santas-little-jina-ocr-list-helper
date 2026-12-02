@@ -1,6 +1,6 @@
 ---
 name: verify
-description: How to run and drive JinaBells (Next.js app plus setup scripts) against a live Elasticsearch cluster to verify a change. Use when asked to verify, run, or smoke-test the app, the OCR flow, or the setup-es and cleanup-es scripts.
+description: How to run and drive JinaBells (Next.js app plus setup scripts) against a live Elasticsearch cluster to verify a change. Use when asked to verify, run, or smoke-test the app, the OCR flow, or the setup-es and cleanup-es scripts. Also use before committing any change to the architecture (routes, Elasticsearch indices or endpoints, pages, external services, technologies): it lists the diagrams that must be updated with it.
 ---
 
 # Verifying JinaBells
@@ -41,6 +41,26 @@ Use a shell function for that prefix, not a variable (zsh won't word-split it).
   `DELETE <ES_URL>/_inference/embedding/zz-verify-embed`.
 - `npm run cleanup-es -- --dry-run` is safe. The Y/N prompt can be driven through a pty (`python3 pty.fork`), answering `n`.
   **Do not answer `y` against the user's cluster**: there is no safe target, it deletes `christmas-lists`.
+
+## When the architecture changes: update both diagrams
+
+Run this check before committing. If the change adds, removes or renames any of these, the diagrams must change in the same commit:
+
+- an API route or page (`app/api/**`, `app/**/page.tsx`)
+- an Elasticsearch index, an inference endpoint, or the Elasticsearch API the app calls (index, update, search, `_stream`)
+- an external service, or a technology the app is built with
+- anything an ADR in `architecture/` decides or amends about the above
+
+There are **two** diagrams, and they say the same thing in different forms. Updating one and not the other is the usual mistake.
+
+1. **The Mermaid C4 diagrams** in `architecture/ARCHITECTURE.md` (system context and containers), plus the flow sections under them and the ADR table. GitHub renders these. Keep box descriptions to a few words: Mermaid does not wrap C4 text, so a long description runs out of its box and the labels pile on top of it. Only draw what is built. Planned things are marked "(planned)".
+2. **The system-context picture** `screenshots/c4-system-context.png`, which the README shows. Its source is `design/c4-system-context.html`. Never edit the PNG by hand.
+   - Edit the three connection rows in the HTML: the arrow label and subtitle, and the Elastic chip (the Elasticsearch API it lands on). The comment at the top of the file says which numbers to keep in step. Today the rows are OCR (inference endpoint), Storage (Index API) and Search (Search API).
+   - Render it with `npm run render-c4`. It needs Chromium (`npx playwright install chromium`, once). The script exits 1 if text overflows a chip or the padding in the Elastic card is uneven, so a failure is real. Fix the HTML, do not skip the check.
+   - Then look at the PNG (read the file) and check it against `ARCHITECTURE.md`: the same connections, the same names, nothing planned.
+   - Commit the HTML and the PNG together. Rendering the same HTML again must give the same file.
+
+Check the README still describes the same routes, pages and project layout (its "What it does", "HTTP routes" and "Project layout" sections), because they usually change with the diagrams.
 
 ## Gotchas
 
