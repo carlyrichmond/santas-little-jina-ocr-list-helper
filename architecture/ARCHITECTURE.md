@@ -8,7 +8,7 @@ The picture of the system context that the README shows is [`screenshots/c4-syst
 
 Architecturally, it comprises of the following components:
 
-1. A simple Next.js PWA
+1. A simple Next.js web app
 2. A set of scripts to set up and clean up the Elasticsearch inference endpoints and index
 
 ## C4 level 1: System context
@@ -18,7 +18,7 @@ C4Context
   title JinaBells - System context
 
   Person(santa, "Santa / elf", "Photographs or uploads a child's handwritten Christmas list")
-  System(app, "JinaBells", "Next.js PWA that transcribes handwritten lists and stores them with the original photo")
+  System(app, "JinaBells", "Next.js web app that transcribes handwritten lists and stores them with the original photo")
   System_Ext(elastic, "Elastic (Cloud Hosted 9.6+ or Serverless)", "Stores lists and runs OCR and embeddings through the Elastic Inference Service (EIS)")
 
   Rel(santa, app, "Uses", "HTTPS, camera access")
@@ -34,7 +34,7 @@ C4Container
   Person(santa, "Santa / elf", "Uses the app on a phone or laptop")
 
   System_Boundary(app, "JinaBells (Next.js 16, Node runtime)") {
-    Container(ui, "PWA UI", "React 19, App Router", "All lists page (server-rendered, state in the URL), camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
+    Container(ui, "Web UI", "React 19, App Router", "All lists page (server-rendered, state in the URL), camera capture, upload, client-side resize to 2048px JPEG, the photo beside a streaming transcript with edit and retry")
     Container(api, "API route handlers", "Next.js /app/api/lists/**", "Create list, get list and recent lists, serve image, claim and run OCR, relay the stream as SSE, patch transcript, confirm transcript")
   }
 
