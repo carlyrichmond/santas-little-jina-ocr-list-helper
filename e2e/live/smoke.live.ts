@@ -27,7 +27,7 @@ test('E20: upload, read, edit, confirm, and find the confirmed text stored in El
       buffer: await readFile('example-lists/emily-en.png'),
     });
     await page.getByRole('button', { name: 'Read the list' }).click();
-    await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
+    await page.waitForURL(/\/lists\/[A-Za-z0-9_-]+$/);
     id = new URL(page.url()).pathname.split('/').pop()!;
 
     // Real OCR: a finished, unconfirmed list is "To review".

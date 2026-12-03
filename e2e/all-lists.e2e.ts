@@ -155,7 +155,7 @@ test('A7: a failed OCR run shows its reason on the All lists page', async ({ pag
   await page.getByRole('button', { name: /Upload scan/ }).click();
   await page.getByLabel('Scan of the letter').setInputFiles(smallLetter());
   await page.getByRole('button', { name: 'Read the list' }).click();
-  await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/lists\/[A-Za-z0-9_-]+$/);
   await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
 
   await page.goto('/lists');
@@ -487,7 +487,7 @@ test.describe('upload details and back link on the list page', () => {
     await expect(page.locator('.upload-details dd').nth(1)).toHaveText('Upload');
     await expect(page.locator('.upload-details time')).toHaveAttribute('datetime', /^\d{4}-\d\d-\d\dT/);
     expect(problems).toEqual([]);
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(id).toMatch(/^[A-Za-z0-9_-]+$/);
   });
 
   test('A28: the back link says All lists and goes to the All lists page, with no New list back link', async ({

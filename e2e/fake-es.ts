@@ -11,6 +11,7 @@
  * Run it with `npm run e2e:fake-es`. The port comes from `FAKE_ES_PORT` (default 9299).
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { randomBytes } from 'node:crypto';
 
 interface Doc {
   source: Record<string, unknown>;
@@ -363,6 +364,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       _primary_term: PRIMARY_TERM,
       found: true,
       _source: pick(doc.source, url.searchParams.get('_source_includes')),
+    });
+  }
+
+  // An index request with no id (POST /<index>/_doc) gets a generated one: 20 URL-safe characters, as Elasticsearch's
+  // auto-generated ids are, and never an existing id, so it can only create.
+  if (op === '_doc' && !id && method === 'POST') {
+    const newId = randomBytes(15).toString('base64url');
+    const seqNo = nextSeq++;
+    docs.set(newId, { source: parse(raw), seqNo });
+    return send(res, 201, {
+      _index: index,
+      _id: newId,
+      _version: 1,
+      result: 'created',
+      _seq_no: seqNo,
+      _primary_term: PRIMARY_TERM,
     });
   }
 

@@ -131,7 +131,7 @@ test('E16: the whole journey can be done with the keyboard: Tab, Enter and typin
 
   await tabTo(page, button(page, 'Read the list'));
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/lists\/[A-Za-z0-9_-]+$/);
   await expect(page.getByText('To review', { exact: true })).toBeVisible();
 
   // Edit: Enter opens it, typing changes it, and the keys reach Save and confirm.

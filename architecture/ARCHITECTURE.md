@@ -64,7 +64,7 @@ C4Container
 
 ### OCR request flow
 
-1. The browser resizes the photo and `POST`s it with the child's first name. The server writes one document to `christmas-lists` holding the name and the photo, with status `pending`.
+1. The browser resizes the photo and `POST`s it with the child's first name. The server writes one document to `christmas-lists` holding the name and the photo, with status `pending`. Elasticsearch generates the document's ID (the app supplies none) and the server returns it.
 2. The list page opens an `EventSource` on `/api/lists/{id}/ocr`, and shows the original photo above the transcript so the two can be compared. The photo is served by its own route, never returned with the list.
 3. The handler claims the list (`pending` to `processing`) using `if_seq_no` and `if_primary_term`, so only one request runs OCR. The claim reads only the small list fields, never the photo.
 4. Now that it holds the claim, it reads just the two photo fields from the document (not before, so a request that loses the race never reads them) and sends the photo to the `document_extraction` endpoint as base64.

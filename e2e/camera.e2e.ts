@@ -25,7 +25,7 @@ test('E9: take a photo with the camera, retake it, and read the list', async ({ 
   await page.getByRole('button', { name: 'Capture photo' }).click();
   await page.getByRole('button', { name: 'Read the list' }).click();
 
-  await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/lists\/[A-Za-z0-9_-]+$/);
   await expect(page.locator('.transcript')).toContainText('A red bicycle');
   const stored = Object.values((await fakeEs.state()).docs)[0];
   expect(stored).toMatchObject({ source: 'camera', image_content_type: 'image/jpeg' });
