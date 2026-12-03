@@ -61,19 +61,18 @@ const ALLOWED = ['child_name', 'source', 'ocr_markdown', 'status', 'error', 'con
 
 describe('createList', () => {
   it('indexes one pending list document with timestamps', async () => {
-    client.index.mockResolvedValue({});
-    const id = await createList({ child_name: 'Emma', source: 'camera' }, photo);
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
+    await createList({ child_name: 'Emma', source: 'camera' }, photo);
 
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
     expect(client.index).toHaveBeenCalledTimes(1);
     const arg = client.index.mock.calls[0][0];
-    expect(arg).toMatchObject({ index: 'christmas-lists', id });
+    expect(arg).toMatchObject({ index: 'christmas-lists' });
     expect(arg.document).toMatchObject({ child_name: 'Emma', status: 'pending', source: 'camera' });
     expect(arg.document.created_at).toBe(arg.document.updated_at);
   });
 
   it('stores the photo as fields of the same document: one document, one source of truth', async () => {
-    client.index.mockResolvedValue({});
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
     await createList({ child_name: 'Emma', source: 'camera' }, photo);
 
     const { document } = client.index.mock.calls[0][0];
@@ -81,22 +80,26 @@ describe('createList', () => {
   });
 
   it('does not make the upload wait for an index refresh, which would add seconds to every upload', async () => {
-    client.index.mockResolvedValue({});
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
     await createList({ child_name: 'Emma', source: 'camera' }, photo);
     expect(client.index.mock.calls[0][0]).not.toHaveProperty('refresh');
   });
 
   it('writes nothing to any other index', async () => {
-    client.index.mockResolvedValue({});
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
     await createList({ child_name: 'Emma', source: 'camera' }, photo);
     expect(client.index.mock.calls.map(([arg]) => arg.index)).toEqual(['christmas-lists']);
   });
 
-  it('gives every list its own ID', async () => {
-    client.index.mockResolvedValue({});
-    const a = await createList({ child_name: 'A', source: 'upload' }, photo);
-    const b = await createList({ child_name: 'B', source: 'upload' }, photo);
-    expect(a).not.toBe(b);
+  it('returns the ID Elasticsearch generated, whatever its shape', async () => {
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
+    expect(await createList({ child_name: 'Emma', source: 'camera' }, photo)).toBe('AU3xK9bQ2wZ7mP1dRt8L');
+  });
+
+  it('does not supply its own ID, so Elasticsearch generates one and a list can never overwrite another', async () => {
+    client.index.mockResolvedValue({ _id: 'AU3xK9bQ2wZ7mP1dRt8L' });
+    await createList({ child_name: 'Emma', source: 'camera' }, photo);
+    expect(client.index.mock.calls[0][0]).not.toHaveProperty('id');
   });
 
   it('rethrows when the write fails, leaving nothing half-written', async () => {

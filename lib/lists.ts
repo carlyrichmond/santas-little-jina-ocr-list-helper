@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { errors } from '@elastic/elasticsearch';
 import { getClient, LISTS_INDEX } from './es';
 import { isNotFound } from './es-errors';
@@ -59,19 +58,21 @@ const LIST_FIELDS = Object.keys(LIST_DOC_FIELDS);
 /** A `processing` list not touched for this long is assumed orphaned (maxDuration is 120s). */
 export const STALE_PROCESSING_MS = 150_000;
 
-/** Stores the list and its photo as one document, so they can never be out of step. */
+/**
+ * Stores the list and its photo as one document, so they can never be out of step, and returns the ID
+ * Elasticsearch generated for it. No ID is supplied: an `index` request without one always creates a new document,
+ * so two lists can never overwrite each other.
+ */
 export async function createList(input: NewList, image: ListImage): Promise<string> {
-  const id = randomUUID();
   const now = new Date().toISOString();
-  await getClient().index({
+  const res = await getClient().index({
     index: LISTS_INDEX,
-    id,
     // No `refresh: 'wait_for'`: that holds the upload open until the next index refresh (about 5 seconds on
     // Serverless). The list page reads by ID, which is real time, so it works immediately. Only the
     // "Recent lists" search on the home page can lag by a few seconds.
     document: { ...input, ...image, status: 'pending', created_at: now, updated_at: now },
   });
-  return id;
+  return res._id;
 }
 
 /** Get a child's Christmas list by ID (allowlisted fields only). The photo is not part of it: see `getListImage`. */

@@ -6,7 +6,7 @@ let client: Client | undefined;
 export const OCR_INFERENCE_ID = process.env.ES_OCR_INFERENCE_ID ?? '.jina-reader';
 export const EMBED_INFERENCE_ID = process.env.ES_EMBED_INFERENCE_ID ?? '.jina-embeddings-v5-text-small';
 
-// Elasticsearch indices
+// Elasticsearch index
 export const LISTS_INDEX = 'christmas-lists';
 
 /**

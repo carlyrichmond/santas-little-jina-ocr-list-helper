@@ -14,7 +14,7 @@ export async function uploadList(
   await page.getByLabel('Scan of the letter').setInputFiles(file);
   await expect(page.getByAltText('Preview of the captured list')).toBeVisible();
   await page.getByRole('button', { name: 'Read the list' }).click();
-  await page.waitForURL(/\/lists\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/lists\/[A-Za-z0-9_-]+$/);
   return new URL(page.url()).pathname.split('/').pop()!;
 }
 
