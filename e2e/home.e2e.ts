@@ -97,3 +97,28 @@ test('E17: the manifest and icons load, and nothing is requested from another or
   expect(families.some((f) => f.includes('loaded'))).toBe(true);
   expect(foreign).toEqual([]);
 });
+
+test('F9: every page and API response carries the security headers, and the camera is still allowed', async ({
+  request,
+}) => {
+  await seedList('44444444-4444-4444-8444-444444444444');
+  const paths = [
+    '/',
+    '/lists',
+    '/lists/44444444-4444-4444-8444-444444444444',
+    '/lists/does-not-exist',
+    '/api/lists',
+    '/api/lists/44444444-4444-4444-8444-444444444444',
+    '/manifest.webmanifest',
+  ];
+  for (const path of paths) {
+    const headers = (await request.get(path)).headers();
+    expect(headers['x-frame-options'], path).toBe('DENY');
+    expect(headers['x-content-type-options'], path).toBe('nosniff');
+    expect(headers['referrer-policy'], path).toBe('strict-origin-when-cross-origin');
+    // Camera for this origin only (the app takes photos), and the features it never uses are off.
+    expect(headers['permissions-policy'], path).toContain('camera=(self)');
+    expect(headers['permissions-policy'], path).toContain('geolocation=()');
+    expect(headers['permissions-policy'], path).toContain('microphone=()');
+  }
+});

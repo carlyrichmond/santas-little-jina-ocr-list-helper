@@ -141,5 +141,7 @@ test('F8: the photo of a seeded list is served with hardened headers', async ({ 
   expect(res.status()).toBe(200);
   expect(res.headers()['content-type']).toBe('image/png');
   expect(res.headers()['x-content-type-options']).toBe('nosniff');
+  // The photo route's own policy is still there, next to the headers every response gets.
+  expect(res.headers()['content-security-policy']).toContain('sandbox');
   expect((await request.get('/api/lists/nope/image')).status()).toBe(404);
 });
