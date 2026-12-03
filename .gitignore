@@ -156,3 +156,6 @@ next-env.d.ts
 playwright-report/
 test-results/
 .next-live/
+
+# macOS folder metadata
+.DS_Store
