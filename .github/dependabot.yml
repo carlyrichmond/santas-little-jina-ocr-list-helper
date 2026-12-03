@@ -1,0 +1,22 @@
+# Keeps dependencies and the GitHub Actions in ci.yml up to date, with one pull request per group, weekly.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Playwright is on its own: the CI browser job runs in the mcr.microsoft.com/playwright image, whose tag in
+      # .github/workflows/ci.yml must match @playwright/test (ADR-005). Dependabot does not bump that tag, so this pull
+      # request fails the "Check the Playwright image matches" step until the tag is bumped by hand, on purpose.
+      playwright:
+        patterns: ['@playwright/test']
+      everything-else:
+        update-types: [minor, patch]
+        exclude-patterns: ['@playwright/test']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
