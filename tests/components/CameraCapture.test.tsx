@@ -99,6 +99,29 @@ describe('CameraCapture: live camera', () => {
     fireEvent.click(screen.getByRole('button', { name: /Capture/ }));
 
     expect(onCapture).not.toHaveBeenCalled();
+    // And it says so, instead of leaving a button that seems to do nothing.
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't capture that photo");
+  });
+
+  it('clears that message on the next attempt, and a good frame is handed over', () => {
+    setMediaDevices({ getUserMedia: vi.fn().mockResolvedValue(fakeStream().stream) });
+    const onCapture = vi.fn();
+    const { container } = render(<CameraCapture onCapture={onCapture} />);
+    Object.defineProperty(container.querySelector('video')!, 'videoWidth', { value: 640 });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never);
+    const blob = new Blob(['jpg'], { type: 'image/jpeg' });
+    const toBlob = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementationOnce((cb) => cb(null))
+      .mockImplementationOnce((cb) => cb(blob));
+
+    fireEvent.click(screen.getByRole('button', { name: /Capture/ }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Capture/ }));
+
+    expect(toBlob).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onCapture).toHaveBeenCalledWith(blob);
   });
 });
 

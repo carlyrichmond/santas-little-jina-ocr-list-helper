@@ -56,6 +56,7 @@ describe('POST /api/lists/[id]/confirm', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       error: 'The transcript has changed since you loaded it. Reload the page to see the latest text.',
+      code: 'changed',
     });
     expect(errorSpy).not.toHaveBeenCalled();
   });
@@ -68,13 +69,18 @@ describe('POST /api/lists/[id]/confirm', () => {
     expect((await res.json()).error).toMatch(/^The transcript has changed since you loaded it/);
   });
 
-  it('keeps the three 409 messages distinct so the person is told the right thing', async () => {
+  it('keeps the three 409 messages and codes distinct so the person is told the right thing', async () => {
     const messages = new Set<string>();
+    const codes: string[] = [];
     for (const kind of ['not_ready', 'changed', 'conflict']) {
       lists.confirmList.mockResolvedValue({ kind });
-      messages.add((await (await call()).json()).error);
+      const body = await (await call()).json();
+      messages.add(body.error);
+      codes.push(body.code);
     }
     expect(messages.size).toBe(3);
+    // The code is the contract the page acts on, and it is the kind itself.
+    expect(codes).toEqual(['not_ready', 'changed', 'conflict']);
   });
 
   it('returns 200 with confirmed_at when the transcript is confirmed', async () => {
@@ -103,14 +109,17 @@ describe('POST /api/lists/[id]/confirm', () => {
     lists.confirmList.mockResolvedValue({ kind: 'not_ready' });
     const res = await call();
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'The list is not ready to confirm' });
+    expect(await res.json()).toEqual({ error: 'The list is not ready to confirm', code: 'not_ready' });
   });
 
   it('returns 409 with its own message when the transcript was edited while confirming', async () => {
     lists.confirmList.mockResolvedValue({ kind: 'conflict' });
     const res = await call();
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'The transcript changed while confirming. Please try again.' });
+    expect(await res.json()).toEqual({
+      error: 'The transcript changed while confirming. Please try again.',
+      code: 'conflict',
+    });
   });
 
   it('returns 502 with a generic message and keeps the real error out of the response', async () => {

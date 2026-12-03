@@ -597,7 +597,9 @@ describe('StreamingTranscript', () => {
     });
 
     it('offers only a reload when the server says the transcript changed elsewhere (409)', async () => {
-      fetchMock.mockResolvedValue(respond(false, { error: 'The transcript has changed since you loaded it.' }, 409));
+      fetchMock.mockResolvedValue(
+        respond(false, { error: 'The transcript has changed since you loaded it.', code: 'changed' }, 409),
+      );
       render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
       await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
 
@@ -607,6 +609,77 @@ describe('StreamingTranscript', () => {
       expect(screen.queryByRole('button', { name: /Edit transcript/ })).not.toBeInTheDocument();
       // Confirm and Edit are gone, so focus goes to the one thing that is offered instead of being lost to <body>.
       await waitFor(() => expect(screen.getByRole('button', { name: 'Reload transcript' })).toHaveFocus());
+    });
+
+    it('shows the server message and keeps Confirm available when the text changed during the request (conflict)', async () => {
+      fetchMock.mockResolvedValue(
+        respond(false, { error: 'The transcript changed while confirming. Please try again.', code: 'conflict' }, 409),
+      );
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      // Trying again is the right move, so this is not the "changed somewhere else, reload" screen.
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The transcript changed while confirming. Please try again.',
+      );
+      expect(screen.queryByRole('button', { name: 'Reload transcript' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Confirm transcript' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Edit transcript/ })).toBeEnabled();
+    });
+
+    it('shows the server message, not the reload screen, when the list is not ready to confirm (not_ready)', async () => {
+      fetchMock.mockResolvedValue(
+        respond(false, { error: 'The list is not ready to confirm', code: 'not_ready' }, 409),
+      );
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The list is not ready to confirm');
+      expect(screen.queryByRole('button', { name: 'Reload transcript' })).not.toBeInTheDocument();
+    });
+
+    it('treats a 409 with no code (an unknown cause) as an ordinary failure, not as a stale transcript', async () => {
+      fetchMock.mockResolvedValue(respond(false, { error: 'Something else' }, 409));
+      render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm transcript' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something else');
+      expect(screen.queryByRole('button', { name: 'Reload transcript' })).not.toBeInTheDocument();
+    });
+
+    describe('save errors', () => {
+      const respond = (ok: boolean, body: unknown, status = ok ? 200 : 500) => ({
+        ok,
+        status,
+        json: () => Promise.resolve(body),
+      });
+
+      async function openEditorAndSave() {
+        render(<StreamingTranscript id="abc" initialText="- a bike" initialStatus="done" />);
+        await userEvent.click(screen.getByRole('button', { name: /Edit transcript/ }));
+        await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }));
+        return await screen.findByRole('alert');
+      }
+
+      it('says so, without the connection hint, when the server refuses because the list is being read again (409)', async () => {
+        fetchMock.mockResolvedValue(respond(false, { error: 'The list is still being read' }, 409));
+        const alert = await openEditorAndSave();
+        expect(alert).toHaveTextContent('The list is still being read');
+        expect(alert).not.toHaveTextContent('Check your connection');
+      });
+
+      it('keeps the generic message and the connection hint for a server error or a dropped connection', async () => {
+        fetchMock.mockResolvedValueOnce(respond(false, { error: 'Could not save your edits. Please try again.' }, 502));
+        const first = await openEditorAndSave();
+        expect(first).toHaveTextContent('Could not save your edits');
+        expect(first).toHaveTextContent('Check your connection, then save again.');
+      });
+
+      it('keeps the draft in the editor after any failed save', async () => {
+        fetchMock.mockResolvedValue(respond(false, { error: 'The list is still being read' }, 409));
+        await openEditorAndSave();
+        expect(screen.getByRole('textbox')).toHaveValue('- a bike');
+      });
     });
   });
 });
