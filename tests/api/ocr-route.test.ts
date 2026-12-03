@@ -65,6 +65,27 @@ describe('GET /api/lists/[id]/ocr', () => {
     expect(ocr.streamOcr).not.toHaveBeenCalled();
   });
 
+  describe('when Elasticsearch fails before the stream starts', () => {
+    it('answers with a clean 502, not a bare 500, and never runs OCR', async () => {
+      lists.claimList.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1:9200'));
+      const res = await GET(new Request('http://t'), ctx);
+      expect(res.status).toBe(502);
+      // The person sees the generic message: the real error (it names a host) stays in the server log.
+      expect(await res.json()).toEqual({ error: 'Could not read the list. Please try again.' });
+      expect(console.error).toHaveBeenCalled();
+      expect(ocr.streamOcr).not.toHaveBeenCalled();
+    });
+
+    it('still answers 409 for a list with no photo when marking it failed also fails', async () => {
+      lists.claimList.mockResolvedValue(claimed());
+      lists.getListImage.mockResolvedValue(null);
+      lists.updateList.mockRejectedValue(new Error('update failed'));
+      const res = await GET(new Request('http://t'), ctx);
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'List has no image' });
+    });
+  });
+
   it('fails a claimed list that has no image', async () => {
     lists.claimList.mockResolvedValue(claimed());
     lists.getListImage.mockResolvedValue(null);
@@ -95,11 +116,12 @@ describe('GET /api/lists/[id]/ocr', () => {
     expect(ocr.streamOcr.mock.calls[0][0]).toEqual({ base64: 'QkJC', contentType: 'image/webp' });
   });
 
-  it('releases the claim and fails the request if the photo cannot be read', async () => {
+  it('releases the claim and answers 502 if the photo cannot be read', async () => {
     lists.claimList.mockResolvedValue(claimed());
     lists.getListImage.mockRejectedValue(new Error('es down'));
 
-    await expect(GET(new Request('http://t'), ctx)).rejects.toThrow('es down');
+    // A clean 502 (the browser offers Try again), not a thrown error that surfaces as a bare 500.
+    expect((await GET(new Request('http://t'), ctx)).status).toBe(502);
 
     expect(lists.releaseList).toHaveBeenCalledWith('abc', expect.objectContaining({ seqNo: 6 }));
     expect(ocr.streamOcr).not.toHaveBeenCalled();

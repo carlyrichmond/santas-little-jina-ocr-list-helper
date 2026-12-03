@@ -30,4 +30,17 @@ describe('prepareImage', () => {
       previewUrl: 'data:image/jpeg;base64,QUJD',
     });
   });
+
+  it('releases the decoded bitmap even when drawing or encoding fails, and passes the failure on', async () => {
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 100, height: 100, close }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(() => {
+        throw new Error('out of memory');
+      }),
+    } as never);
+
+    await expect(prepareImage(new Blob(['x']))).rejects.toThrow('out of memory');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });

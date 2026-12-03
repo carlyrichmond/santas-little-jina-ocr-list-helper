@@ -23,13 +23,16 @@ export async function prepareImage(blob: Blob): Promise<PreparedImage> {
     throw new Error("Couldn't read that image. Try a JPEG or PNG.");
   }
 
-  const { width, height } = fitWithin(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-  return { base64: dataUrl.split(',')[1], contentType: 'image/jpeg', previewUrl: dataUrl };
+  // The bitmap holds the decoded pixels (tens of MB for a phone photo), so it is released even if drawing throws.
+  try {
+    const { width, height } = fitWithin(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    return { base64: dataUrl.split(',')[1], contentType: 'image/jpeg', previewUrl: dataUrl };
+  } finally {
+    bitmap.close();
+  }
 }

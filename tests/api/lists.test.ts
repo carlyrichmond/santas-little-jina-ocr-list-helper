@@ -14,6 +14,8 @@ import { GET as getOne, PATCH } from '@/app/api/lists/[id]/route';
 import { GET as getAll, POST } from '@/app/api/lists/route';
 import { MAX_BASE64_LENGTH, MAX_BODY_LENGTH } from '@/lib/validation';
 
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]).toString('base64');
+
 const ctx = (id = 'abc') => ({ params: Promise.resolve({ id }) });
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request('http://test/api/lists', {
@@ -21,9 +23,43 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
     headers,
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
-const valid = { childName: 'Emma', image: { base64: 'AAAA', contentType: 'image/jpeg' }, source: 'camera' };
+const valid = { childName: 'Emma', image: { base64: JPEG, contentType: 'image/jpeg' }, source: 'camera' };
 
 beforeEach(() => Object.values(lists).forEach((fn) => fn.mockReset()));
+
+describe('when Elasticsearch fails', () => {
+  beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+  const down = () => new Error('connect ECONNREFUSED 10.0.0.1:9200');
+
+  it('answers a clean 502 from every list route, with a message that says what to do and names no host', async () => {
+    lists.recentLists.mockRejectedValue(down());
+    lists.createList.mockRejectedValue(down());
+    lists.getList.mockRejectedValue(down());
+    lists.getListImage.mockRejectedValue(down());
+    const responses = [
+      await getAll(),
+      await POST(post(valid)),
+      await getOne(new Request('http://t'), ctx()),
+      await getImage(new Request('http://t'), ctx()),
+    ];
+    for (const res of responses) {
+      expect(res.status).toBe(502);
+      const { error } = await res.json();
+      expect(error).toMatch(/Please try again\.$/);
+      expect(error).not.toMatch(/ECONNREFUSED|10\.0\.0\.1/);
+    }
+    // The real error is logged, once per failure.
+    expect(console.error).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not let a failed save report success', async () => {
+    lists.createList.mockRejectedValue(down());
+    const res = await POST(post(valid));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Could not save the list. Please try again.' });
+  });
+});
 
 describe('GET /api/lists', () => {
   it('returns the recent lists', async () => {
@@ -42,7 +78,7 @@ describe('POST /api/lists', () => {
     expect(await res.json()).toEqual({ id: 'new-id', listUrl: '/lists/new-id' });
     expect(lists.createList).toHaveBeenCalledWith(
       { child_name: 'Emma', source: 'camera' },
-      { image_data: 'AAAA', image_content_type: 'image/jpeg' },
+      { image_data: JPEG, image_content_type: 'image/jpeg' },
     );
   });
 
@@ -55,6 +91,24 @@ describe('POST /api/lists', () => {
   it('rejects an oversized body even when Content-Length is absent', async () => {
     const res = await POST(post('x'.repeat(MAX_BODY_LENGTH + 1)));
     expect(res.status).toBe(413);
+  });
+
+  it('does not buffer a chunked body of any size: reading stops at the cap', async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(1_000_000).fill(65));
+      },
+    });
+    // No Content-Length, as for a chunked upload, so only the capped read can stop it.
+    const res = await POST(
+      new Request('http://test/api/lists', { method: 'POST', body: endless, duplex: 'half' } as RequestInit),
+    );
+    expect(res.status).toBe(413);
+    // The cap is about 11 MB, so reading stops within a few chunks of it, not after a gigabyte.
+    expect(pulled).toBeLessThan(MAX_BODY_LENGTH / 1_000_000 + 8);
+    expect(lists.createList).not.toHaveBeenCalled();
   });
 
   it('returns 413 when only the image field is too large', async () => {
@@ -70,8 +124,17 @@ describe('POST /api/lists', () => {
 
   it('returns 400 for a schema violation, including script-capable image types', async () => {
     expect((await POST(post({ ...valid, childName: ' ' }))).status).toBe(400);
-    const svg = { ...valid, image: { base64: 'AAAA', contentType: 'image/svg+xml' } };
+    const svg = { ...valid, image: { base64: JPEG, contentType: 'image/svg+xml' } };
     expect((await POST(post(svg))).status).toBe(400);
+    expect(lists.createList).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for data that is not an image, or not the type it claims, and stores nothing', async () => {
+    const html = Buffer.from('<script>alert(1)</script>').toString('base64');
+    for (const base64 of [html, 'not base64 at all!', 'AAAA']) {
+      const res = await POST(post({ ...valid, image: { base64, contentType: 'image/png' } }));
+      expect(res.status, base64).toBe(400);
+    }
     expect(lists.createList).not.toHaveBeenCalled();
   });
 });

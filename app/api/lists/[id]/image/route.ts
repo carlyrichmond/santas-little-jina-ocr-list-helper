@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { upstreamError } from '@/lib/api';
 import { getListImage } from '@/lib/lists';
 import { ALLOWED_IMAGE_TYPES } from '@/lib/validation';
 
@@ -7,7 +8,12 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const image = await getListImage(id);
+  let image;
+  try {
+    image = await getListImage(id);
+  } catch (e) {
+    return upstreamError('Reading the photo failed', e, 'Could not load the photo. Please try again.');
+  }
   if (!image?.image_data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   // `?? ''` guards a stored document with no type: it is then not "known" and is served as a download.

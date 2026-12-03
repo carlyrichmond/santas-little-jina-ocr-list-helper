@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { upstreamError } from '@/lib/api';
 import { claimList, getListImage, releaseList, updateList, type Claim, type ListImage } from '@/lib/lists';
 import { streamOcr } from '@/lib/ocr';
 
@@ -37,20 +38,28 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const encoder = new TextEncoder();
   const headers = { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform' };
 
-  let claim = await claimList(id);
-  if (claim.kind === 'not_found') return NextResponse.json({ error: 'Not found' }, { status: 404 });
-
-  if (claim.kind === 'done') {
-    return new Response(encoder.encode(sse('done', { text: claim.text })), { headers });
-  }
-
+  // Everything before the stream starts can fail on Elasticsearch. A clean 502 lets the browser show "could not read the
+  // list" and offer Try again, where an unhandled throw would be a bare 500.
+  let claim: Claim;
   let image: ListImage | null = null;
-  if (claim.kind === 'claimed') {
-    image = await loadImage(id, claim);
-    if (!image) {
-      await updateList(id, { status: 'failed', error: NO_IMAGE_ERROR });
-      return NextResponse.json({ error: NO_IMAGE_ERROR }, { status: 409 });
+  try {
+    claim = await claimList(id);
+    if (claim.kind === 'not_found') return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    if (claim.kind === 'done') {
+      return new Response(encoder.encode(sse('done', { text: claim.text })), { headers });
     }
+
+    if (claim.kind === 'claimed') {
+      image = await loadImage(id, claim);
+      if (!image) {
+        // If even this write fails, the list stays `processing` until it goes stale, which a retry then recovers from.
+        await updateList(id, { status: 'failed', error: NO_IMAGE_ERROR }).catch(() => {});
+        return NextResponse.json({ error: NO_IMAGE_ERROR }, { status: 409 });
+      }
+    }
+  } catch (e) {
+    return upstreamError(`Starting OCR for list ${id} failed`, e, GENERIC_ERROR);
   }
 
   const deadline = Date.now() + (maxDuration - 10) * 1000;

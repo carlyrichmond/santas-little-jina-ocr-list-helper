@@ -12,6 +12,9 @@ interface Props {
   initialConfirmedAt?: string | null;
 }
 
+/** Shown when a save fails for no reason the server explained. The editor adds a connection hint only for this one. */
+const SAVE_ERROR = 'Could not save your edits';
+
 // Fixed locale and UTC so the server render and the browser agree (no hydration mismatch).
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', {
@@ -120,7 +123,13 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ocr_markdown: saved }),
       });
-      if (!res.ok) throw new Error('save failed');
+      if (!res.ok) {
+        // A 409 means the list is not in a state that can be edited (it is being read again), and the server says
+        // so in words the person can act on. Anything else is shown as the generic failure, with the hint.
+        const body: { error?: string } | null = await res.json().catch(() => null);
+        if (mounted.current) setError(res.status === 409 && body?.error ? body.error : SAVE_ERROR);
+        return null;
+      }
       if (!mounted.current) return null;
       // Set before the editor unmounts, so the focus effect sees it on that render.
       focusEdit.current = focusEditAfter;
@@ -132,7 +141,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
       setEdited(true);
       return saved;
     } catch {
-      if (mounted.current) setError('Could not save your edits');
+      if (mounted.current) setError(SAVE_ERROR);
       return null;
     } finally {
       if (mounted.current) setSaving(false);
@@ -167,9 +176,12 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ocr_markdown: textToConfirm }),
       });
-      const body: { confirmed_at?: string; error?: string } | null = await res.json().catch(() => null);
+      const body: { confirmed_at?: string; error?: string; code?: string } | null = await res.json().catch(() => null);
       if (!mounted.current) return;
-      if (res.status === 409) {
+      // Only `changed` means the text on screen is no longer the stored transcript, which only a reload fixes. The
+      // other 409s (`conflict`: it changed during the request, `not_ready`: still being read) are shown as the
+      // server's own message with the controls left in place, so the person can simply try again.
+      if (res.status === 409 && body?.code === 'changed') {
         setStale(true);
         return;
       }
@@ -221,7 +233,7 @@ export default function StreamingTranscript({ id, initialText, initialStatus, in
         {error && (
           <div className="callout" role="alert">
             <strong>{error}</strong>
-            <p>Check your connection, then save again.</p>
+            {error === SAVE_ERROR && <p>Check your connection, then save again.</p>}
           </div>
         )}
         <div className="btn-row editor-actions">

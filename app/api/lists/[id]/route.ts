@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { upstreamError } from '@/lib/api';
 import { getList, saveTranscript } from '@/lib/lists';
 import { PatchListBody } from '@/lib/validation';
 
@@ -7,8 +8,12 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  const list = await getList(id);
-  return list ? NextResponse.json(list) : NextResponse.json({ error: 'Not found' }, { status: 404 });
+  try {
+    const list = await getList(id);
+    return list ? NextResponse.json(list) : NextResponse.json({ error: 'Not found' }, { status: 404 });
+  } catch (e) {
+    return upstreamError('Reading the list failed', e, 'Could not load the list. Please try again.');
+  }
 }
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -27,8 +32,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     await saveTranscript(id, parsed.data.ocr_markdown);
     return NextResponse.json({ ok: true });
   } catch (e) {
-    // E.g. an index created before the confirm fields existed. The real error stays in the server log.
-    console.error('Saving transcript failed', e);
-    return NextResponse.json({ error: 'Could not save your edits. Please try again.' }, { status: 502 });
+    // E.g. an index created before the confirm fields existed.
+    return upstreamError('Saving transcript failed', e, 'Could not save your edits. Please try again.');
   }
 }

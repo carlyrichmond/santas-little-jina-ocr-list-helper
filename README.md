@@ -131,12 +131,13 @@ Pages: `/` (new list and recent lists), `/lists` (all lists, with `?q=`, `?statu
 
 ## Example lists
 
-`example-lists/` has eight handwritten Christmas lists to try the OCR on, in six languages.
+`example-lists/` has nine handwritten Christmas lists to try the OCR on, in six languages.
 
 | File            | Language   | Source                                                                   |
 | --------------- | ---------- | ------------------------------------------------------------------------ |
 | `aarav-hi.png`  | Hindi      | Generated with help from Claude                                          |
 | `emily-en.png`  | English    | Generated with help from Claude                                          |
+| `frank-en.jpg`  | English    | Photograph of a handwritten letter, with its location and camera metadata removed |
 | `ines-pt.png`   | Portuguese | Generated with help from Claude                                          |
 | `lea-fr.png`    | French     | Generated with help from Claude                                          |
 | `matteo-it.png` | Italian    | Generated with help from Claude                                          |
@@ -156,6 +157,8 @@ OCR quality varies by script: the Hindi example is read poorly (see [TESTING.md]
 The app handles images of children's handwriting. It stores a first name only and keeps images in Elasticsearch (not third-party storage), as a field of each list document, so the original list can be shown beside the text read from it. The photo is never returned with the list itself: the API serves it separately.
 
 **There is no authentication.** Anyone who can reach the app can browse every list (the All lists page and its name search make this easy), see every photo and trigger paid OCR calls. Run it only on localhost or a network you trust. Don't expose it with a tunnel such as ngrok, and don't deploy it as it is. This is a deliberate choice for a demo that isn't meant for production: see [ADR-003](architecture/adr-003-no-authentication-for-a-demo.md).
+
+Photos are re-encoded in the browser before they are uploaded, which removes the metadata a phone adds, such as where the photo was taken. If you add a photo to `example-lists/` yourself, strip it first (for example `jpegtran -copy icc -outfile clean.jpg original.jpg`), because this repository is public and a phone photo can carry its GPS location.
 
 This app is for demo purposes only. Ensure that you only run it locally. Delete old lists when you are done. A list and its photo are one document, so deleting a list, for example with a `delete_by_query` on `christmas-lists`, removes its photo too. Or remove everything with `npm run cleanup-es` (see below).
 
